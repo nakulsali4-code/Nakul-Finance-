@@ -13,6 +13,7 @@ import com.example.model.DebtEntry
 import com.example.model.FinanceTransaction
 import com.example.model.NoteEntry
 import com.example.model.SavingsEntry
+import com.example.model.TaskEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -254,13 +255,42 @@ class GoogleSheetsSyncManager(
         return executeAndRecordStatus(userId, config.webhookUrl, payload, "નોંધ Sheet માંથી હટાવી")
     }
 
+    suspend fun syncTaskIfEnabled(
+        userId: String,
+        task: TaskEntry
+    ): Result<Unit> {
+        val config = getConfig(userId)
+        if (!config.isConfigured || !config.autoSyncEnabled) {
+            return Result.success(Unit)
+        }
+        val payload = JSONObject()
+            .put("action", "upsert_task")
+            .put("record", taskToJson(task))
+        return executeAndRecordStatus(userId, config.webhookUrl, payload, "ટાસ્ક સિંક થયો")
+    }
+
+    suspend fun deleteTaskIfEnabled(
+        userId: String,
+        taskId: String
+    ): Result<Unit> {
+        val config = getConfig(userId)
+        if (!config.isConfigured || !config.autoSyncEnabled) {
+            return Result.success(Unit)
+        }
+        val payload = JSONObject()
+            .put("action", "delete_task")
+            .put("recordId", taskId)
+        return executeAndRecordStatus(userId, config.webhookUrl, payload, "ટાસ્ક Sheet માંથી હટાવ્યો")
+    }
+
     suspend fun syncAll(
         userId: String,
         webhookUrlOverride: String? = null,
         transactions: List<FinanceTransaction>,
         debts: List<DebtEntry>,
         savings: List<SavingsEntry>,
-        notes: List<NoteEntry> = emptyList()
+        notes: List<NoteEntry> = emptyList(),
+        tasks: List<TaskEntry> = emptyList()
     ): Result<String> {
         val config = getConfig(userId)
         val targetUrl = (webhookUrlOverride ?: config.webhookUrl).trim()
@@ -284,17 +314,21 @@ class GoogleSheetsSyncManager(
         val notesArray = JSONArray().apply {
             notes.sortedByDescending { it.updatedMillis }.forEach { put(noteToJson(it)) }
         }
+        val tasksArray = JSONArray().apply {
+            tasks.sortedBy { it.dueAtMillis }.forEach { put(taskToJson(it)) }
+        }
         val payload = JSONObject()
             .put("action", "sync_all")
             .put("transactions", txArray)
             .put("debts", debtArray)
             .put("savings", savingsArray)
             .put("notes", notesArray)
+            .put("tasks", tasksArray)
 
         val result = postJson(targetUrl, payload)
         return result.fold(
             onSuccess = {
-                val summary = "કુલ ${transactions.size} વ્યવહાર, ${debts.size} દેવું-લેણું, ${savings.size} બચત, ${notes.size} નોંધ Sheet માં મોકલ્યા!"
+                val summary = "કુલ ${transactions.size} વ્યવહાર, ${debts.size} દેવું-લેણું, ${savings.size} બચત, ${notes.size} નોંધ, ${tasks.size} ટાસ્ક Sheet માં મોકલ્યા!"
                 recordSyncStatus(userId, summary)
                 Result.success(summary)
             },
@@ -418,6 +452,17 @@ class GoogleSheetsSyncManager(
             .put("reminder", reminderText)
     }
 
+    private fun taskToJson(task: TaskEntry): JSONObject =
+        JSONObject()
+            .put("recordId", task.id)
+            .put("title", task.title)
+            .put("description", task.description)
+            .put("dueDate", task.dueDateKey)
+            .put("dueTime", task.dueTimeText)
+            .put("priority", task.parsedPriority.gujaratiLabel)
+            .put("reminder", if (task.reminderEnabled) "ચાલુ" else "બંધ")
+            .put("status", if (task.completed) "પૂર્ણ" else "બાકી")
+
     companion object {
         private const val TAG = "GoogleSheetsSync"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
@@ -472,11 +517,20 @@ function doPost(e) {
       deleteRow_(getNotesSheet_(ss), data.recordId, 6);
       return jsonOut_({ ok: true });
     }
+    if (action === "upsert_task") {
+      upsertRow_(getTasksSheet_(ss), taskRow_(data.record), 8);
+      return jsonOut_({ ok: true });
+    }
+    if (action === "delete_task") {
+      deleteRow_(getTasksSheet_(ss), data.recordId, 8);
+      return jsonOut_({ ok: true });
+    }
     if (action === "sync_all") {
       replaceAll_(getTxSheet_(ss), (data.transactions || []).map(txRow_));
       replaceAll_(getDebtSheet_(ss), (data.debts || []).map(debtRow_));
       replaceAll_(getSavingsSheet_(ss), (data.savings || []).map(savingsRow_));
       replaceAll_(getNotesSheet_(ss), (data.notes || []).map(noteRow_));
+      replaceAll_(getTasksSheet_(ss), (data.tasks || []).map(taskRow_));
       return jsonOut_({ ok: true, message: "બધો ડેટા સિંક થયો!" });
     }
     return jsonOut_({ ok: false, error: "Unknown action: " + action });
@@ -498,6 +552,7 @@ function ensureSheets_(ss) {
   getDebtSheet_(ss);
   getSavingsSheet_(ss);
   getNotesSheet_(ss);
+  getTasksSheet_(ss);
 }
 
 function getOrCreateSheet_(ss, name, headers) {
@@ -537,6 +592,12 @@ function getNotesSheet_(ss) {
   ]);
 }
 
+function getTasksSheet_(ss) {
+  return getOrCreateSheet_(ss, "Tasks", [
+    "ટાસ્ક", "વિગત", "તારીખ", "સમય", "પ્રાથમિકતા", "મેસેજ રિમાઇન્ડર", "સ્થિતિ", "Record ID"
+  ]);
+}
+
 function txRow_(r) {
   return [r.date || "", r.time || "", r.transactionCode || "", r.type || "", r.category || "", r.paymentMode || "", Number(r.amountRupees || 0), r.remark || "", r.recordId || ""];
 }
@@ -551,6 +612,10 @@ function savingsRow_(r) {
 
 function noteRow_(r) {
   return [r.title || "", r.content || "", r.pinned || "", r.status || "", r.reminder || "", r.recordId || ""];
+}
+
+function taskRow_(r) {
+  return [r.title || "", r.description || "", r.dueDate || "", r.dueTime || "", r.priority || "", r.reminder || "", r.status || "", r.recordId || ""];
 }
 
 function upsertRow_(sheet, row, idCol) {

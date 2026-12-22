@@ -13,6 +13,8 @@ import com.example.model.NoteEntry
 import com.example.model.PaymentMode
 import com.example.model.SavingsEntry
 import com.example.model.SavingsTarget
+import com.example.model.TaskEntry
+import com.example.model.TaskPriority
 import com.example.model.TransactionType
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -179,6 +181,30 @@ class FinanceRepository(
                         compareByDescending<NoteEntry> { it.pinned }
                             .thenBy { it.completed }
                             .thenByDescending { it.updatedMillis }
+                    )
+                }
+                .catch { error ->
+                    logStreamErrorIfActive(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeTasks(userId: String): Flow<List<TaskEntry>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Authenticated UID mismatch." }
+        val path = "users/$uid/tasks"
+        emitAll(
+            db.collection("users").document(uid).collection("tasks")
+                .orderBy("dueAtMillis", Query.Direction.ASCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        TaskEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedWith(
+                        compareBy<TaskEntry> { it.completed }
+                            .thenBy { it.dueAtMillis }
                     )
                 }
                 .catch { error ->
@@ -833,6 +859,127 @@ class FinanceRepository(
             val uid = requireUserId()
             require(noteId.isNotBlank()) { "અમાન્ય નોંધ ID" }
             val docRef = db.collection("users").document(uid).collection("notes").document(noteId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addTask(
+        title: String,
+        description: String,
+        priority: TaskPriority,
+        completed: Boolean,
+        dueDateKey: String,
+        dueTimeText: String,
+        dueAtMillis: Long,
+        reminderEnabled: Boolean,
+        updatedMillis: Long
+    ): Result<String> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(100)
+            val cleanDescription = description.trim().take(1000)
+            val cleanDate = dueDateKey.trim()
+            val cleanTime = dueTimeText.trim()
+
+            require(cleanTitle.isNotEmpty()) { "ટાસ્કનું નામ દાખલ કરો" }
+            require(cleanDate.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) { "અમાન્ય તારીખ" }
+            require(cleanTime.matches(Regex("^[0-9]{2}:[0-9]{2}$"))) { "અમાન્ય સમય" }
+            require(dueAtMillis > 0L) { "અમાન્ય ટાસ્ક સમય" }
+            require(updatedMillis > 0L) { "અમાન્ય સમય" }
+
+            val docRef = db.collection("users").document(uid).collection("tasks").document()
+            docPath = docRef.path
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to cleanTitle,
+                    "description" to cleanDescription,
+                    "priority" to priority.name,
+                    "completed" to completed,
+                    "dueDateKey" to cleanDate,
+                    "dueTimeText" to cleanTime,
+                    "dueAtMillis" to dueAtMillis,
+                    "reminderEnabled" to reminderEnabled,
+                    "updatedMillis" to updatedMillis,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTask(
+        taskId: String,
+        title: String,
+        description: String,
+        priority: TaskPriority,
+        completed: Boolean,
+        dueDateKey: String,
+        dueTimeText: String,
+        dueAtMillis: Long,
+        reminderEnabled: Boolean,
+        updatedMillis: Long
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
+        return try {
+            val uid = requireUserId()
+            require(taskId.isNotBlank()) { "અમાન્ય ટાસ્ક ID" }
+            val cleanTitle = title.trim().take(100)
+            val cleanDescription = description.trim().take(1000)
+            val cleanDate = dueDateKey.trim()
+            val cleanTime = dueTimeText.trim()
+
+            require(cleanTitle.isNotEmpty()) { "ટાસ્કનું નામ દાખલ કરો" }
+            require(cleanDate.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) { "અમાન્ય તારીખ" }
+            require(cleanTime.matches(Regex("^[0-9]{2}:[0-9]{2}$"))) { "અમાન્ય સમય" }
+            require(dueAtMillis > 0L) { "અમાન્ય ટાસ્ક સમય" }
+            require(updatedMillis > 0L) { "અમાન્ય સમય" }
+
+            val docRef = db.collection("users").document(uid).collection("tasks").document(taskId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to cleanDescription,
+                    "priority" to priority.name,
+                    "completed" to completed,
+                    "dueDateKey" to cleanDate,
+                    "dueTimeText" to cleanTime,
+                    "dueAtMillis" to dueAtMillis,
+                    "reminderEnabled" to reminderEnabled,
+                    "updatedMillis" to updatedMillis,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteTask(taskId: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
+        return try {
+            val uid = requireUserId()
+            require(taskId.isNotBlank()) { "અમાન્ય ટાસ્ક ID" }
+            val docRef = db.collection("users").document(uid).collection("tasks").document(taskId)
             docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)

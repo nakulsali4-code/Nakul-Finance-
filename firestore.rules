@@ -246,5 +246,48 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && noteId.size() <= 128;
     }
+
+    match /users/{userId}/tasks/{taskId} {
+      function isValidTask(data) {
+        return data.userId == request.auth.uid &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+               data.description is string && data.description.size() <= 1000 &&
+               data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+               data.completed is bool &&
+               data.dueDateKey is string && data.dueDateKey.size() == 10 &&
+               data.dueTimeText is string && data.dueTimeText.size() == 5 &&
+               data.dueAtMillis is int && data.dueAtMillis > 0 &&
+               data.reminderEnabled is bool &&
+               data.updatedMillis is int && data.updatedMillis > 0;
+      }
+
+      allow get: if isOwner(userId) && taskId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       taskId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'title', 'description', 'priority', 'completed',
+                         'dueDateKey', 'dueTimeText', 'dueAtMillis', 'reminderEnabled',
+                         'updatedMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidTask(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       taskId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidTask(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'title', 'description', 'priority', 'completed',
+                         'dueDateKey', 'dueTimeText', 'dueAtMillis', 'reminderEnabled',
+                         'updatedMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && taskId.size() <= 128;
+    }
   }
 }

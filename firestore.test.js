@@ -48,6 +48,7 @@ test("Unauthenticated user: cannot read or write any user finance collection", a
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("savingsEntries").get());
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("debtEntries").get());
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("notes").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("tasks").get());
 
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_1").set({
@@ -515,5 +516,104 @@ test("Notes: Kotlin-aligned CRUD, reminder updates, cross-user denial, and inval
 
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("notes").doc("note_1").delete()
+  );
+});
+
+test("Tasks: Kotlin-aligned CRUD, ordered query parity, cross-user denial, and invalid payload rejection", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+  const dueAt = Date.now() + 7200000;
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").set({
+      userId: ALICE_UID,
+      title: "બેંકમાં ચેક જમા કરાવવો",
+      description: "બપોરે 3 વાગ્યા પહેલાં HDFC બ્રાન્ચમાં જવું",
+      priority: "HIGH",
+      completed: false,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "14:30",
+      dueAtMillis: dueAt,
+      reminderEnabled: true,
+      updatedMillis: Date.now() - 5000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Ordered query parity (matches Kotlin observeTasks)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks")
+      .orderBy("dueAtMillis", "asc")
+      .get()
+  );
+
+  // Cross-user isolation
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").update({
+      completed: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Valid partial update (mark completed)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").update({
+      title: "બેંકમાં ચેક જમા કરાવવો",
+      description: "જમા થઈ ગયો",
+      priority: "MEDIUM",
+      completed: true,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "14:30",
+      dueAtMillis: dueAt,
+      reminderEnabled: false,
+      updatedMillis: Date.now() - 1000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid priority
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_bad_prio").set({
+      userId: ALICE_UID,
+      title: "Invalid Priority",
+      description: "",
+      priority: "URGENT",
+      completed: false,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "10:00",
+      dueAtMillis: dueAt,
+      reminderEnabled: true,
+      updatedMillis: Date.now() - 1000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Reject empty dueDateKey or ghost field 'id'
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_ghost").set({
+      id: "task_ghost",
+      userId: ALICE_UID,
+      title: "Ghost",
+      description: "",
+      priority: "LOW",
+      completed: false,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "10:00",
+      dueAtMillis: dueAt,
+      reminderEnabled: true,
+      updatedMillis: Date.now() - 1000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").delete()
   );
 });

@@ -75,6 +75,10 @@
     <string name="notes_add">નવી નોંધ ઉમેરો</string>
     <string name="notes_edit">નોંધ સુધારો</string>
 
+    <string name="tasks_title">મારા ટાસ્ક</string>
+    <string name="tasks_add">નવો ટાસ્ક ઉમેરો</string>
+    <string name="tasks_edit">ટાસ્ક સુધારો</string>
+
     <string name="error_generic">ડેટા લોડ કરવામાં મુશ્કેલી આવી. ફરી પ્રયાસ કરો.</string>
     <string name="cd_hero_banner">પર્સનલ ફાઇનાન્સ વેલકમ બેનર</string>
     <string name="cd_savings_illustration">બચત વોલ્ટ ચિત્ર</string>

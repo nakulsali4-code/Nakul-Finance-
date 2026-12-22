@@ -15,6 +15,8 @@ import com.example.model.NoteEntry
 import com.example.model.PaymentMode
 import com.example.model.SavingsEntry
 import com.example.model.SavingsTarget
+import com.example.model.TaskEntry
+import com.example.model.TaskPriority
 import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.reminder.NoteReminderScheduler
@@ -74,6 +76,9 @@ data class DashboardSummary(
     val pendingReceivableCount: Int,
     val activeNotesCount: Int,
     val activeRemindersCount: Int,
+    val pendingTasksCount: Int,
+    val todayTasksCount: Int,
+    val overdueTasksCount: Int,
     val todayIncomePaise: Long,
     val todayExpensePaise: Long,
     val monthIncomePaise: Long,
@@ -126,6 +131,7 @@ data class FinanceHomeState(
     val savingsEntries: List<SavingsEntry> = emptyList(),
     val debtEntries: List<DebtEntry> = emptyList(),
     val notes: List<NoteEntry> = emptyList(),
+    val tasks: List<TaskEntry> = emptyList(),
     val dashboard: DashboardSummary = DashboardSummary(
         totalIncomePaise = 0L,
         totalExpensePaise = 0L,
@@ -144,6 +150,9 @@ data class FinanceHomeState(
         pendingReceivableCount = 0,
         activeNotesCount = 0,
         activeRemindersCount = 0,
+        pendingTasksCount = 0,
+        todayTasksCount = 0,
+        overdueTasksCount = 0,
         todayIncomePaise = 0L,
         todayExpensePaise = 0L,
         monthIncomePaise = 0L,
@@ -219,10 +228,11 @@ class FinanceViewModel(
                 ) { entryState, debtState, noteState ->
                     Triple(entryState, debtState, noteState)
                 }
-                val combinedStream = combine(coreStream, secondaryStream) { core, secondary ->
+                val tasksStream = repository.observeTasks(currentUserId).wrapStreamError("tasks")
+                val combinedStream = combine(coreStream, secondaryStream, tasksStream) { core, secondary, taskState ->
                     val (txState, catState, targetState) = core
                     val (entryState, debtState, noteState) = secondary
-                    val error = listOf(txState, catState, targetState, entryState, debtState, noteState)
+                    val error = listOf(txState, catState, targetState, entryState, debtState, noteState, taskState)
                         .filterIsInstance<UiState.Error>()
                         .firstOrNull()
                     if (error != null) {
@@ -233,7 +243,8 @@ class FinanceViewModel(
                         targetState is UiState.Success &&
                         entryState is UiState.Success &&
                         debtState is UiState.Success &&
-                        noteState is UiState.Success
+                        noteState is UiState.Success &&
+                        taskState is UiState.Success
                     ) {
                         val transactions = txState.data
                         val categories = catState.data
@@ -241,7 +252,9 @@ class FinanceViewModel(
                         val entries = entryState.data
                         val debts = debtState.data
                         val notes = noteState.data
+                        val tasks = taskState.data
                         reminderScheduler?.syncAllReminders(notes)
+                        reminderScheduler?.syncAllTaskReminders(tasks)
                         UiState.Success(
                             FinanceHomeState(
                                 transactions = transactions,
@@ -250,7 +263,8 @@ class FinanceViewModel(
                                 savingsEntries = entries,
                                 debtEntries = debts,
                                 notes = notes,
-                                dashboard = buildDashboardSummary(transactions, entries, debts, notes)
+                                tasks = tasks,
+                                dashboard = buildDashboardSummary(transactions, entries, debts, notes, tasks)
                             )
                         )
                     } else {
@@ -292,7 +306,8 @@ class FinanceViewModel(
         transactions: List<FinanceTransaction>,
         savingsEntries: List<SavingsEntry>,
         debtEntries: List<DebtEntry>,
-        notes: List<NoteEntry>
+        notes: List<NoteEntry>,
+        tasks: List<TaskEntry>
     ): DashboardSummary {
         var totalIncome = 0L
         var totalExpense = 0L
@@ -399,6 +414,9 @@ class FinanceViewModel(
         val activeRemindersCount = notes.count {
             !it.completed && it.reminderEnabled && it.reminderAtMillis >= nowMillis
         }
+        val pendingTasksCount = tasks.count { !it.completed }
+        val todayTasksCount = tasks.count { !it.completed && it.dueDateKey == todayKey }
+        val overdueTasksCount = tasks.count { !it.completed && it.dueAtMillis in 1 until nowMillis }
 
         return DashboardSummary(
             totalIncomePaise = totalIncome,
@@ -418,6 +436,9 @@ class FinanceViewModel(
             pendingReceivableCount = pendingReceivableCount,
             activeNotesCount = activeNotesCount,
             activeRemindersCount = activeRemindersCount,
+            pendingTasksCount = pendingTasksCount,
+            todayTasksCount = todayTasksCount,
+            overdueTasksCount = overdueTasksCount,
             todayIncomePaise = todayIncome,
             todayExpensePaise = todayExpense,
             monthIncomePaise = monthIncome,
@@ -999,7 +1020,8 @@ class FinanceViewModel(
                 transactions = data.transactions,
                 debts = data.debtEntries,
                 savings = data.savingsEntries,
-                notes = data.notes
+                notes = data.notes,
+                tasks = data.tasks
             )
             _isSyncingSheet.value = false
             result.onSuccess { summary ->
@@ -1139,6 +1161,126 @@ class FinanceViewModel(
             }.onFailure { err ->
                 _snackbarEvents.emit(err.localizedMessage ?: "નોંધ કાઢી નાખવામાં ભૂલ આવી")
             }
+        }
+    }
+
+    fun saveTask(
+        editingId: String?,
+        title: String,
+        description: String,
+        priority: TaskPriority,
+        completed: Boolean,
+        dueDateKey: String,
+        dueTimeText: String,
+        reminderEnabled: Boolean,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val nowMillis = System.currentTimeMillis()
+            val dueAtMillis = FinanceDateUtils.combineDateAndTimeMillis(dueDateKey, dueTimeText)
+            val savedId: String?
+            val result: Result<Unit> = if (editingId.isNullOrBlank()) {
+                val addRes = repository.addTask(
+                    title = title,
+                    description = description,
+                    priority = priority,
+                    completed = completed,
+                    dueDateKey = dueDateKey,
+                    dueTimeText = dueTimeText,
+                    dueAtMillis = dueAtMillis,
+                    reminderEnabled = reminderEnabled,
+                    updatedMillis = nowMillis
+                )
+                savedId = addRes.getOrNull()
+                addRes.map { }
+            } else {
+                savedId = editingId
+                repository.updateTask(
+                    taskId = editingId,
+                    title = title,
+                    description = description,
+                    priority = priority,
+                    completed = completed,
+                    dueDateKey = dueDateKey,
+                    dueTimeText = dueTimeText,
+                    dueAtMillis = dueAtMillis,
+                    reminderEnabled = reminderEnabled,
+                    updatedMillis = nowMillis
+                )
+            }
+            _isSaving.value = false
+            result.onSuccess {
+                _snackbarEvents.emit(
+                    when {
+                        editingId.isNullOrBlank() && reminderEnabled ->
+                            "ટાસ્ક સેવ થયો! સેટ કરેલા સમયે સ્ક્રીન પર મેસેજ આવશે."
+                        editingId.isNullOrBlank() -> "ટાસ્ક સફળતાપૂર્વક ઉમેરાયો!"
+                        else -> "ટાસ્ક સફળતાપૂર્વક અપડેટ થયો!"
+                    }
+                )
+                onComplete()
+                if (!savedId.isNullOrBlank()) {
+                    val task = TaskEntry(
+                        id = savedId,
+                        userId = currentUserId,
+                        title = title.trim(),
+                        description = description.trim(),
+                        priority = priority.name,
+                        completed = completed,
+                        dueDateKey = dueDateKey,
+                        dueTimeText = dueTimeText,
+                        dueAtMillis = dueAtMillis,
+                        reminderEnabled = reminderEnabled,
+                        updatedMillis = nowMillis
+                    )
+                    reminderScheduler?.scheduleOrCancelTask(task)
+                    sheetsSyncManager?.let { manager ->
+                        viewModelScope.launch {
+                            manager.syncTaskIfEnabled(currentUserId, task)
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                _snackbarEvents.emit(err.localizedMessage ?: "ટાસ્ક સાચવવામાં ભૂલ આવી")
+            }
+        }
+    }
+
+    fun toggleTaskCompleted(task: TaskEntry) {
+        saveTask(
+            editingId = task.id,
+            title = task.title,
+            description = task.description,
+            priority = task.parsedPriority,
+            completed = !task.completed,
+            dueDateKey = task.dueDateKey,
+            dueTimeText = task.dueTimeText,
+            reminderEnabled = task.reminderEnabled
+        )
+    }
+
+    fun deleteTask(taskId: String) {
+        viewModelScope.launch {
+            val result = repository.deleteTask(taskId)
+            result.onSuccess {
+                reminderScheduler?.cancelTaskReminder(taskId)
+                _snackbarEvents.emit("ટાસ્ક કાઢી નાખ્યો")
+                sheetsSyncManager?.let { manager ->
+                    viewModelScope.launch {
+                        manager.deleteTaskIfEnabled(currentUserId, taskId)
+                    }
+                }
+            }.onFailure { err ->
+                _snackbarEvents.emit(err.localizedMessage ?: "ટાસ્ક કાઢી નાખવામાં ભૂલ આવી")
+            }
+        }
+    }
+
+    fun sendTestTaskNotification(title: String, body: String) {
+        reminderScheduler?.showTestTaskNotification(title, body)
+        viewModelScope.launch {
+            _snackbarEvents.emit("ટેસ્ટ મેસેજ મોકલ્યો! ફોનની ઉપરની નોટિફિકેશન પટ્ટી તપાસો.")
         }
     }
 

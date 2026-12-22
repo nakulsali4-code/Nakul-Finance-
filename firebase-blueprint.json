@@ -365,6 +365,78 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TaskEntry": {
+      "title": "TaskEntry",
+      "description": "Personal task with date, time, priority, and scheduled notification reminder.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional task details."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"],
+          "description": "Task priority level."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task is completed."
+        },
+        "dueDateKey": {
+          "type": "string",
+          "description": "Task due date in YYYY-MM-DD format."
+        },
+        "dueTimeText": {
+          "type": "string",
+          "description": "Task due time in HH:mm format."
+        },
+        "dueAtMillis": {
+          "type": "integer",
+          "description": "Combined due date and time in epoch milliseconds."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether a screen notification reminder is enabled."
+        },
+        "updatedMillis": {
+          "type": "integer",
+          "description": "Client update timestamp in millis for ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "priority",
+        "completed",
+        "dueDateKey",
+        "dueTimeText",
+        "dueAtMillis",
+        "reminderEnabled",
+        "updatedMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -403,6 +475,12 @@
         "$ref": "#/entities/NoteEntry"
       },
       "description": "User-scoped personal notes and reminders."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/TaskEntry"
+      },
+      "description": "User-scoped personal tasks with due date, time, and scheduled reminders."
     }
   }
 }

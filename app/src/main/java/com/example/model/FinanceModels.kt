@@ -175,6 +175,38 @@ data class NoteEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+enum class TaskPriority(val gujaratiLabel: String) {
+    LOW("સામાન્ય"),
+    MEDIUM("મધ્યમ"),
+    HIGH("ઉચ્ચ");
+
+    companion object {
+        fun fromRaw(raw: String): TaskPriority =
+            entries.firstOrNull { it.name == raw } ?: MEDIUM
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TaskEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val description: String = "",
+    val priority: String = TaskPriority.MEDIUM.name,
+    val completed: Boolean = false,
+    val dueDateKey: String = "",
+    val dueTimeText: String = "",
+    val dueAtMillis: Long = 0L,
+    val reminderEnabled: Boolean = true,
+    val updatedMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedPriority: TaskPriority
+        get() = TaskPriority.fromRaw(priority)
+}
+
 data class DefaultCategorySeed(
     val id: String,
     val name: String,

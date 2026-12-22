@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -74,12 +75,15 @@ import com.example.model.DebtEntry
 import com.example.model.DebtType
 import com.example.model.FinanceTransaction
 import com.example.model.NoteEntry
+import com.example.model.TaskEntry
 import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.reminder.NoteReminderScheduler
+import com.example.reminder.ReminderReceiver
 import com.example.ui.components.DebtFormSheet
 import com.example.ui.components.GoogleSheetsSettingsSheet
 import com.example.ui.components.NoteFormSheet
+import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.DashboardScreen
@@ -88,6 +92,7 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SavingsScreen
+import com.example.ui.screens.TasksScreen
 import com.example.ui.theme.PersonalFinanceTheme
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
@@ -112,13 +117,27 @@ enum class FinanceTab(
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingOpenScreen = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingOpenScreen.value = intent?.getStringExtra(ReminderReceiver.EXTRA_OPEN_SCREEN)
         setContent {
             PersonalFinanceTheme {
-                AppContent()
+                AppContent(
+                    openScreenRequest = pendingOpenScreen.value,
+                    onConsumeOpenScreen = { pendingOpenScreen.value = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(ReminderReceiver.EXTRA_OPEN_SCREEN)?.let { screen ->
+            pendingOpenScreen.value = screen
         }
     }
 }
@@ -132,7 +151,10 @@ private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(
+    openScreenRequest: String? = null,
+    onConsumeOpenScreen: () -> Unit = {}
+) {
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = auth.currentUser)
@@ -144,7 +166,9 @@ fun AppContent() {
         key(user.uid) {
             FinanceAppShell(
                 currentUserId = user.uid,
-                userDisplayName = user.displayName
+                userDisplayName = user.displayName,
+                openScreenRequest = openScreenRequest,
+                onConsumeOpenScreen = onConsumeOpenScreen
             )
         }
     }
@@ -153,7 +177,9 @@ fun AppContent() {
 @Composable
 fun FinanceAppShell(
     currentUserId: String,
-    userDisplayName: String?
+    userDisplayName: String?,
+    openScreenRequest: String? = null,
+    onConsumeOpenScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -191,6 +217,7 @@ fun FinanceAppShell(
     var currentTab by rememberSaveable { mutableStateOf(FinanceTab.HOME) }
     var showDebtsScreen by rememberSaveable { mutableStateOf(false) }
     var showNotesScreen by rememberSaveable { mutableStateOf(false) }
+    var showTasksScreen by rememberSaveable { mutableStateOf(false) }
     var debtsInitialFilterName by rememberSaveable { mutableStateOf<String?>(null) }
     var showTransactionSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
@@ -200,7 +227,26 @@ fun FinanceAppShell(
     var editingDebtEntry by remember { mutableStateOf<DebtEntry?>(null) }
     var showNoteFormSheet by remember { mutableStateOf(false) }
     var editingNoteEntry by remember { mutableStateOf<NoteEntry?>(null) }
+    var showTaskFormSheet by remember { mutableStateOf(false) }
+    var editingTaskEntry by remember { mutableStateOf<TaskEntry?>(null) }
     var showSheetSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openScreenRequest) {
+        when (openScreenRequest) {
+            ReminderReceiver.SCREEN_TASKS -> {
+                showDebtsScreen = false
+                showNotesScreen = false
+                showTasksScreen = true
+                onConsumeOpenScreen()
+            }
+            ReminderReceiver.SCREEN_NOTES -> {
+                showDebtsScreen = false
+                showTasksScreen = false
+                showNotesScreen = true
+                onConsumeOpenScreen()
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
@@ -209,7 +255,7 @@ fun FinanceAppShell(
         }
     }
 
-    if (currentTab != FinanceTab.HOME && !showDebtsScreen && !showNotesScreen) {
+    if (currentTab != FinanceTab.HOME && !showDebtsScreen && !showNotesScreen && !showTasksScreen) {
         BackHandler {
             currentTab = FinanceTab.HOME
         }
@@ -223,7 +269,22 @@ fun FinanceAppShell(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
-                if (showNotesScreen) {
+                if (showTasksScreen) {
+                    FloatingActionButton(
+                        onClick = {
+                            editingTaskEntry = null
+                            showTaskFormSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_task")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.tasks_add)
+                        )
+                    }
+                } else if (showNotesScreen) {
                     FloatingActionButton(
                         onClick = {
                             editingNoteEntry = null
@@ -283,12 +344,13 @@ fun FinanceAppShell(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         FinanceTab.entries.forEach { tab ->
-                            val selected = !showDebtsScreen && !showNotesScreen && currentTab == tab
+                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && currentTab == tab
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
                                     showDebtsScreen = false
                                     showNotesScreen = false
+                                    showTasksScreen = false
                                     currentTab = tab
                                 },
                                 icon = {
@@ -322,12 +384,13 @@ fun FinanceAppShell(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         FinanceTab.entries.forEach { tab ->
-                            val selected = !showDebtsScreen && !showNotesScreen && currentTab == tab
+                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && currentTab == tab
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = {
                                     showDebtsScreen = false
                                     showNotesScreen = false
+                                    showTasksScreen = false
                                     currentTab = tab
                                 },
                                 icon = {
@@ -410,7 +473,22 @@ fun FinanceAppShell(
 
                         is UiState.Success -> {
                             val data = state.data
-                            if (showNotesScreen) {
+                            if (showTasksScreen) {
+                                TasksScreen(
+                                    tasks = data.tasks,
+                                    onBack = { showTasksScreen = false },
+                                    onAddTask = {
+                                        editingTaskEntry = null
+                                        showTaskFormSheet = true
+                                    },
+                                    onEditTask = { task ->
+                                        editingTaskEntry = task
+                                        showTaskFormSheet = true
+                                    },
+                                    onToggleCompleted = viewModel::toggleTaskCompleted,
+                                    onDeleteTask = viewModel::deleteTask
+                                )
+                            } else if (showNotesScreen) {
                                 NotesScreen(
                                     notes = data.notes,
                                     onBack = { showNotesScreen = false },
@@ -500,6 +578,13 @@ fun FinanceAppShell(
                                         onAddNote = {
                                             editingNoteEntry = null
                                             showNoteFormSheet = true
+                                        },
+                                        onOpenTasks = {
+                                            showTasksScreen = true
+                                        },
+                                        onAddTask = {
+                                            editingTaskEntry = null
+                                            showTaskFormSheet = true
                                         },
                                         onOpenSheetSettings = {
                                             showSheetSettings = true
@@ -683,11 +768,41 @@ fun FinanceAppShell(
                                 )
                             }
 
+                            if (showTaskFormSheet) {
+                                TaskFormSheet(
+                                    editingTask = editingTaskEntry,
+                                    isSaving = isSaving,
+                                    onDismiss = {
+                                        showTaskFormSheet = false
+                                        editingTaskEntry = null
+                                    },
+                                    onTestNotification = { title, body ->
+                                        viewModel.sendTestTaskNotification(title, body)
+                                    },
+                                    onSave = { editId, title, desc, prio, completed, dKey, tText, remEnabled ->
+                                        viewModel.saveTask(
+                                            editingId = editId,
+                                            title = title,
+                                            description = desc,
+                                            priority = prio,
+                                            completed = completed,
+                                            dueDateKey = dKey,
+                                            dueTimeText = tText,
+                                            reminderEnabled = remEnabled,
+                                            onComplete = {
+                                                showTaskFormSheet = false
+                                                editingTaskEntry = null
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+
                             if (showSheetSettings) {
                                 GoogleSheetsSettingsSheet(
                                     config = sheetSyncConfig,
                                     isSyncing = isSyncingSheet,
-                                    totalItemsCount = data.transactions.size + data.debtEntries.size + data.savingsEntries.size + data.notes.size,
+                                    totalItemsCount = data.transactions.size + data.debtEntries.size + data.savingsEntries.size + data.notes.size + data.tasks.size,
                                     onDismiss = { showSheetSettings = false },
                                     onSaveAndTest = { url, autoSync ->
                                         viewModel.saveAndTestGoogleSheet(

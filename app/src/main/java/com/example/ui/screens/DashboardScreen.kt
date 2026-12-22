@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +86,8 @@ fun DashboardScreen(
     onAddDebt: (DebtType) -> Unit,
     onOpenNotes: () -> Unit,
     onAddNote: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onAddTask: () -> Unit,
     onOpenSheetSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
     onViewAllHistory: () -> Unit,
@@ -311,6 +314,66 @@ fun DashboardScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Quick Action Buttons Row: Tasks & Notes
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onOpenTasks,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dashboard_quick_tasks_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TaskAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (dash.pendingTasksCount > 0) "ટાસ્ક (${dash.pendingTasksCount})" else "મારા ટાસ્ક",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenNotes,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dashboard_quick_notes_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.StickyNote2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (dash.activeNotesCount > 0) "નોંધ (${dash.activeNotesCount})" else "મારી નોંધ",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -778,6 +841,103 @@ fun DashboardScreen(
                                 },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Personal Tasks & Scheduled Screen Notifications Card
+            item {
+                Card(
+                    onClick = onOpenTasks,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (dash.overdueTasksCount > 0) {
+                            financeColors.expenseContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_tasks_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (dash.overdueTasksCount > 0) {
+                                            financeColors.expense.copy(alpha = 0.14f)
+                                        } else {
+                                            financeColors.creditBlue.copy(alpha = 0.14f)
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.TaskAlt,
+                                    contentDescription = null,
+                                    tint = if (dash.overdueTasksCount > 0) {
+                                        financeColors.expense
+                                    } else {
+                                        financeColors.creditBlue
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.tasks_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when {
+                                        dash.pendingTasksCount == 0 ->
+                                            "તારીખ અને સમય સાથે ટાસ્ક ઉમેરો — સમયે સ્ક્રીન પર મેસેજ આવશે"
+                                        dash.overdueTasksCount > 0 ->
+                                            "${dash.pendingTasksCount} બાકી • ${dash.overdueTasksCount} મોડા થયેલા • ${dash.todayTasksCount} આજે"
+                                        else ->
+                                            "${dash.pendingTasksCount} બાકી ટાસ્ક • ${dash.todayTasksCount} આજના"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onAddTask,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("dashboard_add_task_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("ટાસ્ક", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
