@@ -97,6 +97,13 @@
     <string name="cd_show_password">પાસવર્ડ બતાવો</string>
     <string name="cd_hide_password">પાસવર્ડ છુપાવો</string>
 
+    <string name="settings_title">સેટિંગ્સ</string>
+    <string name="settings_security_section">સુરક્ષા અને પાસવર્ડ</string>
+    <string name="settings_theme_section">ઍપ થીમ (દેખાવ)</string>
+    <string name="settings_notifications_section">નોટિફિકેશન અને રિમાઇન્ડર</string>
+    <string name="settings_sync_section">Google Sheet સિંક</string>
+    <string name="settings_account_section">એકાઉન્ટ</string>
+
     <string name="error_generic">ડેટા લોડ કરવામાં મુશ્કેલી આવી. ફરી પ્રયાસ કરો.</string>
     <string name="cd_hero_banner">પર્સનલ ફાઇનાન્સ વેલકમ બેનર</string>
     <string name="cd_savings_illustration">બચત વોલ્ટ ચિત્ર</string>

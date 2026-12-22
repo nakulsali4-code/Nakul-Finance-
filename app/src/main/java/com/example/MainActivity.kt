@@ -77,6 +77,7 @@ import com.example.auth.AuthScreen
 import com.example.auth.signOut
 import com.example.data.AppLockConfig
 import com.example.data.AppLockManager
+import com.example.data.AppThemeMode
 import com.example.data.FinanceRepository
 import com.example.data.GoogleSheetsSyncManager
 import com.example.model.DebtEntry
@@ -103,6 +104,7 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SavingsScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.screens.WelcomeSplashScreen
 import com.example.ui.theme.PersonalFinanceTheme
@@ -136,8 +138,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         pendingOpenScreen.value = intent?.getStringExtra(ReminderReceiver.EXTRA_OPEN_SCREEN)
         setContent {
-            PersonalFinanceTheme {
+            val appLockManager = remember(applicationContext) {
+                AppLockManager(applicationContext)
+            }
+            val lockConfig by appLockManager.configFlow
+                .collectAsStateWithLifecycle(initialValue = AppLockConfig())
+            val useDarkTheme = when (lockConfig.themeMode) {
+                AppThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+            PersonalFinanceTheme(darkTheme = useDarkTheme) {
                 AppContent(
+                    appLockManager = appLockManager,
+                    lockConfig = lockConfig,
                     openScreenRequest = pendingOpenScreen.value,
                     onConsumeOpenScreen = { pendingOpenScreen.value = null }
                 )
@@ -170,17 +184,14 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
 
 @Composable
 fun AppContent(
+    appLockManager: AppLockManager,
+    lockConfig: AppLockConfig,
     openScreenRequest: String? = null,
     onConsumeOpenScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
-    val appLockManager = remember(context.applicationContext) {
-        AppLockManager(context.applicationContext)
-    }
-    val lockConfig by appLockManager.configFlow
-        .collectAsStateWithLifecycle(initialValue = AppLockConfig())
 
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow()
@@ -254,6 +265,7 @@ fun AppContent(
                 FinanceAppShell(
                     currentUserId = user.uid,
                     userDisplayName = user.displayName,
+                    userEmail = user.email,
                     appLockManager = appLockManager,
                     lockConfig = lockConfig,
                     onLockNow = {
@@ -272,6 +284,7 @@ fun AppContent(
 fun FinanceAppShell(
     currentUserId: String,
     userDisplayName: String?,
+    userEmail: String?,
     appLockManager: AppLockManager,
     lockConfig: AppLockConfig,
     onLockNow: () -> Unit,
@@ -315,6 +328,7 @@ fun FinanceAppShell(
     var showDebtsScreen by rememberSaveable { mutableStateOf(false) }
     var showNotesScreen by rememberSaveable { mutableStateOf(false) }
     var showTasksScreen by rememberSaveable { mutableStateOf(false) }
+    var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
     var debtsInitialFilterName by rememberSaveable { mutableStateOf<String?>(null) }
     var showTransactionSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
@@ -334,12 +348,14 @@ fun FinanceAppShell(
             ReminderReceiver.SCREEN_TASKS -> {
                 showDebtsScreen = false
                 showNotesScreen = false
+                showSettingsScreen = false
                 showTasksScreen = true
                 onConsumeOpenScreen()
             }
             ReminderReceiver.SCREEN_NOTES -> {
                 showDebtsScreen = false
                 showTasksScreen = false
+                showSettingsScreen = false
                 showNotesScreen = true
                 onConsumeOpenScreen()
             }
@@ -353,7 +369,7 @@ fun FinanceAppShell(
         }
     }
 
-    if (currentTab != FinanceTab.HOME && !showDebtsScreen && !showNotesScreen && !showTasksScreen) {
+    if (currentTab != FinanceTab.HOME && !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen) {
         BackHandler {
             currentTab = FinanceTab.HOME
         }
@@ -367,7 +383,9 @@ fun FinanceAppShell(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
-                if (showTasksScreen) {
+                if (showSettingsScreen) {
+                    // No FAB on Settings screen
+                } else if (showTasksScreen) {
                     FloatingActionButton(
                         onClick = {
                             editingTaskEntry = null
@@ -442,13 +460,14 @@ fun FinanceAppShell(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         FinanceTab.entries.forEach { tab ->
-                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && currentTab == tab
+                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen && currentTab == tab
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
                                     showDebtsScreen = false
                                     showNotesScreen = false
                                     showTasksScreen = false
+                                    showSettingsScreen = false
                                     currentTab = tab
                                 },
                                 icon = {
@@ -482,13 +501,14 @@ fun FinanceAppShell(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         FinanceTab.entries.forEach { tab ->
-                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && currentTab == tab
+                            val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen && currentTab == tab
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = {
                                     showDebtsScreen = false
                                     showNotesScreen = false
                                     showTasksScreen = false
+                                    showSettingsScreen = false
                                     currentTab = tab
                                 },
                                 icon = {
@@ -571,7 +591,35 @@ fun FinanceAppShell(
 
                         is UiState.Success -> {
                             val data = state.data
-                            if (showTasksScreen) {
+                            if (showSettingsScreen) {
+                                SettingsScreen(
+                                    lockConfig = lockConfig,
+                                    sheetSyncConfig = sheetSyncConfig,
+                                    userDisplayName = userDisplayName,
+                                    userEmail = userEmail,
+                                    onBack = { showSettingsScreen = false },
+                                    onOpenLockSettings = { showLockSettings = true },
+                                    onLockNow = {
+                                        showSettingsScreen = false
+                                        onLockNow()
+                                    },
+                                    onThemeModeChanged = { mode -> appLockManager.updateThemeMode(mode) },
+                                    onNotificationsToggled = { enabled ->
+                                        appLockManager.updateNotificationsEnabled(enabled)
+                                        viewModel.setGlobalRemindersEnabled(enabled)
+                                    },
+                                    onSendTestNotification = {
+                                        viewModel.sendTestTaskNotification(
+                                            "ટાસ્ક રિમાઇન્ડર ટેસ્ટ",
+                                            "Welcome ${lockConfig.greetingName}! તમારા નોટિફિકેશન બરાબર કામ કરી રહ્યા છે."
+                                        )
+                                    },
+                                    onOpenSheetSettings = { showSheetSettings = true },
+                                    onSignOut = {
+                                        signOut(credentialManager = credentialManager, scope = scope)
+                                    }
+                                )
+                            } else if (showTasksScreen) {
                                 TasksScreen(
                                     tasks = data.tasks,
                                     onBack = { showTasksScreen = false },
@@ -690,6 +738,9 @@ fun FinanceAppShell(
                                         isAppLockEnabled = lockConfig.isLockEnabled,
                                         onOpenLockSettings = {
                                             showLockSettings = true
+                                        },
+                                        onOpenSettings = {
+                                            showSettingsScreen = true
                                         },
                                         onEditTransaction = { tx ->
                                             editingTransaction = tx

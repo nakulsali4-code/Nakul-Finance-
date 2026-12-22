@@ -1284,6 +1284,15 @@ class FinanceViewModel(
         }
     }
 
+    fun setGlobalRemindersEnabled(enabled: Boolean) {
+        val success = uiState.value as? UiState.Success ?: return
+        reminderScheduler?.setGlobalRemindersEnabled(
+            enabled = enabled,
+            notes = success.data.notes,
+            tasks = success.data.tasks
+        )
+    }
+
     fun disconnectGoogleSheet() {
         val manager = sheetsSyncManager ?: return
         viewModelScope.launch {

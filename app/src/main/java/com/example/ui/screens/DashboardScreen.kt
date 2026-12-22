@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TableChart
@@ -93,6 +94,7 @@ fun DashboardScreen(
     onOpenSheetSettings: () -> Unit,
     isAppLockEnabled: Boolean,
     onOpenLockSettings: () -> Unit,
+    onOpenSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
     onViewAllHistory: () -> Unit,
     onSignOut: () -> Unit,
@@ -155,17 +157,13 @@ fun DashboardScreen(
                                 )
                             }
                             IconButton(
-                                onClick = onOpenSheetSettings,
-                                modifier = Modifier.testTag("dashboard_header_sheets_btn")
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("dashboard_header_settings_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.TableChart,
-                                    contentDescription = stringResource(R.string.sheets_title),
-                                    tint = if (sheetSyncConfig.isConfigured) {
-                                        financeColors.income
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = stringResource(R.string.settings_title),
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                             IconButton(
@@ -189,7 +187,7 @@ fun DashboardScreen(
                         OutlinedButton(
                             onClick = { onOpenDebts(null) },
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("dashboard_header_debts_btn")
@@ -197,12 +195,12 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Filled.ReceiptLong,
                                 contentDescription = null,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 text = "દેવું-લેણું",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
@@ -210,7 +208,7 @@ fun DashboardScreen(
                         OutlinedButton(
                             onClick = onOpenLockSettings,
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("dashboard_header_lock_chip")
@@ -219,15 +217,36 @@ fun DashboardScreen(
                                 imageVector = if (isAppLockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
                                 contentDescription = null,
                                 tint = if (isAppLockEnabled) financeColors.income else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = if (isAppLockEnabled) "લોક ચાલુ" else "પાસવર્ડ સેટ કરો",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = if (isAppLockEnabled) "લોક ચાલુ" else "પાસવર્ડ",
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenSettings,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("dashboard_header_settings_chip")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.settings_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                     }

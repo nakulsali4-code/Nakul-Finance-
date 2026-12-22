@@ -22,11 +22,24 @@ private val Context.appLockDataStore: DataStore<Preferences> by preferencesDataS
     name = "app_lock_prefs"
 )
 
+enum class AppThemeMode(val labelGu: String) {
+    SYSTEM("સિસ્ટમ"),
+    LIGHT("લાઇટ"),
+    DARK("ડાર્ક");
+
+    companion object {
+        fun fromRaw(raw: String?): AppThemeMode =
+            entries.firstOrNull { it.name == raw } ?: SYSTEM
+    }
+}
+
 data class AppLockConfig(
     val isLockEnabled: Boolean = false,
     val hasPassword: Boolean = false,
     val setupSkipped: Boolean = false,
     val greetingName: String = DEFAULT_GREETING_NAME,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val notificationsEnabled: Boolean = true,
     val isLoaded: Boolean = false
 ) {
     companion object {
@@ -42,6 +55,8 @@ class AppLockManager(private val context: Context) {
         val LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
         val SETUP_SKIPPED = booleanPreferencesKey("setup_skipped")
         val GREETING_NAME = stringPreferencesKey("greeting_name")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
     }
 
     val configFlow: Flow<AppLockConfig> = context.appLockDataStore.data.map { prefs ->
@@ -54,6 +69,8 @@ class AppLockManager(private val context: Context) {
             hasPassword = hasPassword,
             setupSkipped = prefs[Keys.SETUP_SKIPPED] ?: false,
             greetingName = rawName.ifBlank { AppLockConfig.DEFAULT_GREETING_NAME },
+            themeMode = AppThemeMode.fromRaw(prefs[Keys.THEME_MODE]),
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             isLoaded = true
         )
     }
@@ -114,6 +131,18 @@ class AppLockManager(private val context: Context) {
         val cleaned = name.trim().ifBlank { AppLockConfig.DEFAULT_GREETING_NAME }
         context.appLockDataStore.edit { prefs ->
             prefs[Keys.GREETING_NAME] = cleaned
+        }
+    }
+
+    suspend fun updateThemeMode(mode: AppThemeMode) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun updateNotificationsEnabled(enabled: Boolean) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
         }
     }
 

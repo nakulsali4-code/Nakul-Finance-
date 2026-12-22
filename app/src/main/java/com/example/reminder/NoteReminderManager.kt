@@ -148,9 +148,22 @@ class ReminderReceiver : BroadcastReceiver() {
 class NoteReminderScheduler(context: Context) {
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     init {
         ReminderReceiver.ensureNotificationChannel(appContext)
+    }
+
+    fun isGlobalRemindersEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+
+    fun setGlobalRemindersEnabled(
+        enabled: Boolean,
+        notes: List<NoteEntry>,
+        tasks: List<TaskEntry>
+    ) {
+        prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
+        syncAllReminders(notes)
+        syncAllTaskReminders(tasks)
     }
 
     fun syncAllReminders(notes: List<NoteEntry>) {
@@ -163,7 +176,8 @@ class NoteReminderScheduler(context: Context) {
 
     fun scheduleOrCancel(note: NoteEntry) {
         if (note.id.isBlank()) return
-        val shouldSchedule = note.reminderEnabled &&
+        val shouldSchedule = isGlobalRemindersEnabled() &&
+            note.reminderEnabled &&
             !note.completed &&
             note.reminderAtMillis > System.currentTimeMillis()
         if (shouldSchedule) {
@@ -180,7 +194,8 @@ class NoteReminderScheduler(context: Context) {
 
     fun scheduleOrCancelTask(task: TaskEntry) {
         if (task.id.isBlank()) return
-        val shouldSchedule = task.reminderEnabled &&
+        val shouldSchedule = isGlobalRemindersEnabled() &&
+            task.reminderEnabled &&
             !task.completed &&
             task.dueAtMillis > System.currentTimeMillis()
         if (shouldSchedule) {
@@ -305,5 +320,7 @@ class NoteReminderScheduler(context: Context) {
 
     private companion object {
         const val TAG = "NoteReminderScheduler"
+        const val PREFS_NAME = "app_reminders_prefs"
+        const val KEY_ENABLED = "global_reminders_enabled"
     }
 }
