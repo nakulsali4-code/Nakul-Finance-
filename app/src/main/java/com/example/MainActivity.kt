@@ -1,0 +1,712 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.AuthScreen
+import com.example.auth.signOut
+import com.example.data.FinanceRepository
+import com.example.data.GoogleSheetsSyncManager
+import com.example.model.DebtEntry
+import com.example.model.DebtType
+import com.example.model.FinanceTransaction
+import com.example.model.NoteEntry
+import com.example.model.TransactionType
+import com.example.model.UiState
+import com.example.reminder.NoteReminderScheduler
+import com.example.ui.components.DebtFormSheet
+import com.example.ui.components.GoogleSheetsSettingsSheet
+import com.example.ui.components.NoteFormSheet
+import com.example.ui.components.TransactionFormSheet
+import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.DebtsScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.NotesScreen
+import com.example.ui.screens.ReportsScreen
+import com.example.ui.screens.SavingsScreen
+import com.example.ui.theme.PersonalFinanceTheme
+import com.example.viewmodel.FinanceViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+
+enum class FinanceTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
+    REPORTS(R.string.nav_reports, Icons.Filled.Assessment, Icons.Outlined.Assessment),
+    HISTORY(R.string.nav_history, Icons.Filled.History, Icons.Outlined.History),
+    SAVINGS(R.string.nav_savings, Icons.Filled.Savings, Icons.Outlined.Savings),
+    CATEGORIES(R.string.nav_categories, Icons.Filled.Category, Icons.Outlined.Category)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            PersonalFinanceTheme {
+                AppContent()
+            }
+        }
+    }
+}
+
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
+}
+
+@Composable
+fun AppContent() {
+    val auth = remember { Firebase.auth }
+    val currentUser by auth.authStateFlow()
+        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            FinanceAppShell(
+                currentUserId = user.uid,
+                userDisplayName = user.displayName
+            )
+        }
+    }
+}
+
+@Composable
+fun FinanceAppShell(
+    currentUserId: String,
+    userDisplayName: String?
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+
+    val viewModel: FinanceViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                FinanceViewModel(
+                    repository = FinanceRepository(db),
+                    currentUserId = currentUserId,
+                    sheetsSyncManager = GoogleSheetsSyncManager(app),
+                    reminderScheduler = NoteReminderScheduler(app)
+                )
+            }
+        }
+    )
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isSyncingSheet by viewModel.isSyncingSheet.collectAsStateWithLifecycle()
+    val sheetSyncConfig by viewModel.sheetSyncConfig.collectAsStateWithLifecycle()
+    val reportYear by viewModel.reportYear.collectAsStateWithLifecycle()
+    val reportMonth by viewModel.reportMonth.collectAsStateWithLifecycle()
+    val savingsYear by viewModel.savingsYear.collectAsStateWithLifecycle()
+    val savingsMonth by viewModel.savingsMonth.collectAsStateWithLifecycle()
+    val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(FinanceTab.HOME) }
+    var showDebtsScreen by rememberSaveable { mutableStateOf(false) }
+    var showNotesScreen by rememberSaveable { mutableStateOf(false) }
+    var debtsInitialFilterName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTransactionSheet by remember { mutableStateOf(false) }
+    var sheetInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
+    var showDebtFormSheet by remember { mutableStateOf(false) }
+    var debtInitialType by remember { mutableStateOf(DebtType.PAYABLE) }
+    var editingDebtEntry by remember { mutableStateOf<DebtEntry?>(null) }
+    var showNoteFormSheet by remember { mutableStateOf(false) }
+    var editingNoteEntry by remember { mutableStateOf<NoteEntry?>(null) }
+    var showSheetSettings by remember { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.snackbarEvents.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    if (currentTab != FinanceTab.HOME && !showDebtsScreen && !showNotesScreen) {
+        BackHandler {
+            currentTab = FinanceTab.HOME
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 840.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (showNotesScreen) {
+                    FloatingActionButton(
+                        onClick = {
+                            editingNoteEntry = null
+                            showNoteFormSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_note")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.notes_add)
+                        )
+                    }
+                } else if (showDebtsScreen) {
+                    FloatingActionButton(
+                        onClick = {
+                            editingDebtEntry = null
+                            debtInitialType = if (debtsInitialFilterName == DebtType.RECEIVABLE.name) {
+                                DebtType.RECEIVABLE
+                            } else {
+                                DebtType.PAYABLE
+                            }
+                            showDebtFormSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_debt")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.debts_add_entry)
+                        )
+                    }
+                } else if (currentTab == FinanceTab.HOME || currentTab == FinanceTab.HISTORY) {
+                    FloatingActionButton(
+                        onClick = {
+                            editingTransaction = null
+                            sheetInitialType = TransactionType.EXPENSE
+                            showTransactionSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_transaction")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.action_add_expense)
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    NavigationBar(
+                        modifier = Modifier.navigationBarsPadding(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        FinanceTab.entries.forEach { tab ->
+                            val selected = !showDebtsScreen && !showNotesScreen && currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    showDebtsScreen = false
+                                    showNotesScreen = false
+                                    currentTab = tab
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.labelRes),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavigationRail) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        FinanceTab.entries.forEach { tab ->
+                            val selected = !showDebtsScreen && !showNotesScreen && currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    showDebtsScreen = false
+                                    showNotesScreen = false
+                                    currentTab = tab
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.labelRes),
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (val state = uiState) {
+                        is UiState.Loading -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator()
+                                    Text(
+                                        text = "તમારો ફાઇનાન્સ ડેટા લોડ થઈ રહ્યો છે…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        is UiState.Error -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = state.message,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Button(
+                                            onClick = { viewModel.retry() },
+                                            modifier = Modifier.testTag("error_retry_btn")
+                                        ) {
+                                            Text(stringResource(R.string.action_retry))
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                signOut(
+                                                    credentialManager = credentialManager,
+                                                    scope = scope
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("error_sign_out_btn")
+                                        ) {
+                                            Text(stringResource(R.string.auth_sign_out))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        is UiState.Success -> {
+                            val data = state.data
+                            if (showNotesScreen) {
+                                NotesScreen(
+                                    notes = data.notes,
+                                    onBack = { showNotesScreen = false },
+                                    onAddNote = {
+                                        editingNoteEntry = null
+                                        showNoteFormSheet = true
+                                    },
+                                    onEditNote = { note ->
+                                        editingNoteEntry = note
+                                        showNoteFormSheet = true
+                                    },
+                                    onToggleCompleted = viewModel::toggleNoteCompleted,
+                                    onTogglePinned = viewModel::toggleNotePinned,
+                                    onDeleteNote = viewModel::deleteNote
+                                )
+                            } else if (showDebtsScreen) {
+                                DebtsScreen(
+                                    debtEntries = data.debtEntries,
+                                    initialTypeFilter = debtsInitialFilterName?.let { DebtType.fromRaw(it) },
+                                    totalPayablePaise = data.dashboard.totalPayablePaise,
+                                    totalReceivablePaise = data.dashboard.totalReceivablePaise,
+                                    isSaving = isSaving,
+                                    onBack = { showDebtsScreen = false },
+                                    onAddDebt = { type ->
+                                        editingDebtEntry = null
+                                        debtInitialType = type
+                                        showDebtFormSheet = true
+                                    },
+                                    onEditDebt = { entry ->
+                                        editingDebtEntry = entry
+                                        debtInitialType = entry.parsedType
+                                        showDebtFormSheet = true
+                                    },
+                                    onRecordPayment = { entry, addedPaise ->
+                                        viewModel.recordDebtPayment(entry, addedPaise)
+                                    },
+                                    onMarkSettled = viewModel::markDebtSettled,
+                                    onDeleteDebt = viewModel::deleteDebtEntry
+                                )
+                            } else when (currentTab) {
+                                FinanceTab.HOME -> {
+                                    DashboardScreen(
+                                        state = data,
+                                        userDisplayName = userDisplayName,
+                                        sheetSyncConfig = sheetSyncConfig,
+                                        onAddIncome = {
+                                            editingTransaction = null
+                                            sheetInitialType = TransactionType.INCOME
+                                            showTransactionSheet = true
+                                        },
+                                        onAddExpense = {
+                                            editingTransaction = null
+                                            sheetInitialType = TransactionType.EXPENSE
+                                            showTransactionSheet = true
+                                        },
+                                        onAddTransfer = {
+                                            editingTransaction = null
+                                            sheetInitialType = TransactionType.TRANSFER
+                                            showTransactionSheet = true
+                                        },
+                                        onOpenCashHistory = {
+                                            viewModel.clearHistoryFilters()
+                                            viewModel.updateHistoryPaymentFilter(
+                                                com.example.viewmodel.HistoryPaymentFilter.CASH
+                                            )
+                                            currentTab = FinanceTab.HISTORY
+                                        },
+                                        onOpenBankHistory = {
+                                            viewModel.clearHistoryFilters()
+                                            viewModel.updateHistoryPaymentFilter(
+                                                com.example.viewmodel.HistoryPaymentFilter.BANK_UPI
+                                            )
+                                            currentTab = FinanceTab.HISTORY
+                                        },
+                                        onOpenDebts = { filterType ->
+                                            debtsInitialFilterName = filterType?.name
+                                            showDebtsScreen = true
+                                        },
+                                        onAddDebt = { type ->
+                                            editingDebtEntry = null
+                                            debtInitialType = type
+                                            showDebtFormSheet = true
+                                        },
+                                        onOpenNotes = {
+                                            showNotesScreen = true
+                                        },
+                                        onAddNote = {
+                                            editingNoteEntry = null
+                                            showNoteFormSheet = true
+                                        },
+                                        onOpenSheetSettings = {
+                                            showSheetSettings = true
+                                        },
+                                        onEditTransaction = { tx ->
+                                            editingTransaction = tx
+                                            sheetInitialType = tx.parsedType
+                                            showTransactionSheet = true
+                                        },
+                                        onViewAllHistory = {
+                                            viewModel.clearHistoryFilters()
+                                            currentTab = FinanceTab.HISTORY
+                                        },
+                                        onSignOut = {
+                                            signOut(credentialManager = credentialManager, scope = scope)
+                                        }
+                                    )
+                                }
+
+                                FinanceTab.REPORTS -> {
+                                    val report = remember(
+                                        data.transactions,
+                                        data.categories,
+                                        reportYear,
+                                        reportMonth
+                                    ) {
+                                        viewModel.buildMonthlyReport(
+                                            transactions = data.transactions,
+                                            categories = data.categories,
+                                            year = reportYear,
+                                            month = reportMonth
+                                        )
+                                    }
+                                    ReportsScreen(
+                                        selectedYear = reportYear,
+                                        selectedMonth = reportMonth,
+                                        report = report,
+                                        onMonthYearChanged = viewModel::setReportMonthYear
+                                    )
+                                }
+
+                                FinanceTab.HISTORY -> {
+                                    val filtered = remember(data.transactions, historyFilter) {
+                                        viewModel.filterTransactions(data.transactions, historyFilter)
+                                    }
+                                    HistoryScreen(
+                                        transactions = filtered,
+                                        categories = data.categories,
+                                        filterState = historyFilter,
+                                        onSearchChanged = viewModel::updateHistorySearch,
+                                        onTypeFilterChanged = viewModel::updateHistoryTypeFilter,
+                                        onPaymentFilterChanged = viewModel::updateHistoryPaymentFilter,
+                                        onDateFilterChanged = viewModel::updateHistoryDateFilter,
+                                        onClearFilters = viewModel::clearHistoryFilters,
+                                        onEditTransaction = { tx ->
+                                            editingTransaction = tx
+                                            sheetInitialType = tx.parsedType
+                                            showTransactionSheet = true
+                                        },
+                                        onDeleteTransaction = viewModel::deleteTransaction
+                                    )
+                                }
+
+                                FinanceTab.SAVINGS -> {
+                                    SavingsScreen(
+                                        selectedYear = savingsYear,
+                                        selectedMonth = savingsMonth,
+                                        transactions = data.transactions,
+                                        savingsTargets = data.savingsTargets,
+                                        savingsEntries = data.savingsEntries,
+                                        isSaving = isSaving,
+                                        onMonthYearChanged = viewModel::setSavingsMonthYear,
+                                        onSaveMonthlyTarget = { y, m, paise, note, exists ->
+                                            viewModel.saveMonthlySavingsTarget(y, m, paise, note, exists)
+                                        },
+                                        onAddSavingsEntry = { title, paise, dateKey, note ->
+                                            viewModel.addSavingsEntry(title, paise, dateKey, note)
+                                        },
+                                        onDeleteSavingsEntry = viewModel::deleteSavingsEntry
+                                    )
+                                }
+
+                                FinanceTab.CATEGORIES -> {
+                                    CategoriesScreen(
+                                        categories = data.categories,
+                                        transactions = data.transactions,
+                                        isSaving = isSaving,
+                                        onSaveCategory = { editId, name, type, iconKey, colorHex ->
+                                            viewModel.saveCategory(editId, name, type, iconKey, colorHex)
+                                        },
+                                        onDeleteCategory = viewModel::deleteCategory
+                                    )
+                                }
+                            }
+
+                            if (showTransactionSheet) {
+                                TransactionFormSheet(
+                                    initialType = sheetInitialType,
+                                    editingTransaction = editingTransaction,
+                                    categories = data.categories,
+                                    isSaving = isSaving,
+                                    onDismiss = {
+                                        showTransactionSheet = false
+                                        editingTransaction = null
+                                    },
+                                    onSave = { editId, code, type, paise, cat, mode, dKey, tText, rem ->
+                                        viewModel.saveTransaction(
+                                            editingId = editId,
+                                            transactionCode = code,
+                                            type = type,
+                                            amountPaise = paise,
+                                            category = cat,
+                                            paymentMode = mode,
+                                            dateKey = dKey,
+                                            timeText = tText,
+                                            remark = rem,
+                                            onComplete = {
+                                                showTransactionSheet = false
+                                                editingTransaction = null
+                                            }
+                                        )
+                                    },
+                                    onQuickAddCategory = { name, type, iconKey, colorHex ->
+                                        viewModel.saveCategory(null, name, type, iconKey, colorHex)
+                                    }
+                                )
+                            }
+
+                            if (showDebtFormSheet) {
+                                DebtFormSheet(
+                                    initialType = debtInitialType,
+                                    editingEntry = editingDebtEntry,
+                                    isSaving = isSaving,
+                                    onDismiss = {
+                                        showDebtFormSheet = false
+                                        editingDebtEntry = null
+                                    },
+                                    onSave = { editId, type, personName, amountPaise, paidPaise, dKey, dueKey, rem ->
+                                        viewModel.saveDebtEntry(
+                                            editingId = editId,
+                                            type = type,
+                                            personName = personName,
+                                            amountPaise = amountPaise,
+                                            paidPaise = paidPaise,
+                                            dateKey = dKey,
+                                            dueDateKey = dueKey,
+                                            note = rem,
+                                            onComplete = {
+                                                showDebtFormSheet = false
+                                                editingDebtEntry = null
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+
+                            if (showNoteFormSheet) {
+                                NoteFormSheet(
+                                    editingNote = editingNoteEntry,
+                                    isSaving = isSaving,
+                                    onDismiss = {
+                                        showNoteFormSheet = false
+                                        editingNoteEntry = null
+                                    },
+                                    onSave = { editId, title, content, pinned, completed, remEnabled, remDate, remTime ->
+                                        viewModel.saveNote(
+                                            editingId = editId,
+                                            title = title,
+                                            content = content,
+                                            pinned = pinned,
+                                            completed = completed,
+                                            reminderEnabled = remEnabled,
+                                            reminderDateKey = remDate,
+                                            reminderTimeText = remTime,
+                                            onComplete = {
+                                                showNoteFormSheet = false
+                                                editingNoteEntry = null
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+
+                            if (showSheetSettings) {
+                                GoogleSheetsSettingsSheet(
+                                    config = sheetSyncConfig,
+                                    isSyncing = isSyncingSheet,
+                                    totalItemsCount = data.transactions.size + data.debtEntries.size + data.savingsEntries.size + data.notes.size,
+                                    onDismiss = { showSheetSettings = false },
+                                    onSaveAndTest = { url, autoSync ->
+                                        viewModel.saveAndTestGoogleSheet(
+                                            webhookUrl = url,
+                                            autoSyncEnabled = autoSync
+                                        )
+                                    },
+                                    onSyncAllNow = { url ->
+                                        viewModel.syncAllToGoogleSheet(webhookUrlOverride = url)
+                                    },
+                                    onDisconnect = {
+                                        viewModel.disconnectGoogleSheet()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

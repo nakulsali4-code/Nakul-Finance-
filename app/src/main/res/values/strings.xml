@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">My Personal Finance Manager</string>
+    <string name="app_title_gu">મારું પર્સનલ ફાઇનાન્સ</string>
+    <string name="nav_home">હોમ</string>
+    <string name="nav_reports">રિપોર્ટ</string>
+    <string name="nav_history">ઇતિહાસ</string>
+    <string name="nav_savings">બચત</string>
+    <string name="nav_categories">કેટેગરી</string>
+
+    <string name="auth_welcome_title">મારું પર્સનલ ફાઇનાન્સ</string>
+    <string name="auth_welcome_subtitle">તમારી આવક, ખર્ચ, માસિક રિપોર્ટ અને બચતનો સરળ અને સુરક્ષિત હિસાબ રાખો.</string>
+    <string name="auth_sign_in_google">Google વડે સાઇન ઇન કરો</string>
+    <string name="auth_sign_out">સાઇન આઉટ</string>
+    <string name="auth_signing_in">સાઇન ઇન થઈ રહ્યું છે…</string>
+
+    <string name="dashboard_total_income">કુલ આવક</string>
+    <string name="dashboard_total_expense">કુલ ખર્ચ</string>
+    <string name="dashboard_current_balance">વર્તમાન બેલેન્સ</string>
+    <string name="dashboard_total_savings">કુલ બચત</string>
+    <string name="dashboard_today_summary">આજનો હિસાબ</string>
+    <string name="dashboard_month_summary">આ મહિનાનો હિસાબ</string>
+    <string name="dashboard_monthly_chart">માસિક આવક વિ. ખર્ચ ચાર્ટ</string>
+    <string name="dashboard_recent_transactions">તાજેતરના વ્યવહારો</string>
+    <string name="dashboard_view_all">બધા જુઓ</string>
+
+    <string name="action_add_income">આવક ઉમેરો</string>
+    <string name="action_add_expense">ખર્ચ ઉમેરો</string>
+    <string name="action_edit_income">આવક સુધારો</string>
+    <string name="action_edit_expense">ખર્ચ સુધારો</string>
+    <string name="action_save">સાચવો</string>
+    <string name="action_cancel">રદ કરો</string>
+    <string name="action_delete">કાઢી નાખો</string>
+    <string name="action_edit">સુધારો</string>
+    <string name="action_retry">ફરી પ્રયાસ કરો</string>
+
+    <string name="field_transaction_id">વ્યવહાર ID</string>
+    <string name="field_date">તારીખ</string>
+    <string name="field_time">સમય</string>
+    <string name="field_amount">રકમ (₹)</string>
+    <string name="field_category">કેટેગરી</string>
+    <string name="field_payment_mode">ચુકવણીની રીત</string>
+    <string name="field_remark">વિગત / નોંધ</string>
+
+    <string name="mode_cash">રોકડ (Cash)</string>
+    <string name="mode_upi">UPI</string>
+    <string name="mode_bank_transfer">બેંક ટ્રાન્સફર</string>
+    <string name="mode_other">અન્ય</string>
+
+    <string name="reports_title">માસિક રિપોર્ટ</string>
+    <string name="reports_prev_comparison">ગયા મહિના સાથે સરખામણી</string>
+    <string name="reports_category_breakdown">કેટેગરી મુજબ ખર્ચ</string>
+    <string name="reports_bar_chart">આવક વિરુદ્ધ ખર્ચ ચાર્ટ</string>
+
+    <string name="categories_title">કેટેગરી ઓવરવ્યૂ</string>
+    <string name="categories_add">નવી કેટેગરી ઉમેરો</string>
+    <string name="categories_edit">કેટેગરી સુધારો</string>
+
+    <string name="history_title">વ્યવહાર ઇતિહાસ</string>
+    <string name="history_search_hint">વ્યવહાર, કેટેગરી, ID કે નોંધ શોધો…</string>
+
+    <string name="savings_title">મારી બચત</string>
+    <string name="savings_set_target">માસિક લક્ષ્ય સેટ કરો</string>
+    <string name="savings_add_entry">બચત ઉમેરો</string>
+
+    <string name="debts_title">દેવું અને લેણું</string>
+    <string name="debts_total_payable">કુલ દેવું (આપવાના)</string>
+    <string name="debts_total_receivable">કુલ લેણું (લેવાના)</string>
+    <string name="debts_add_entry">નવું દેવું / લેણું ઉમેરો</string>
+
+    <string name="sheets_title">Google Sheet સિંક</string>
+    <string name="sheets_url_label">Google Apps Script Web App લિંક</string>
+    <string name="sheets_auto_sync">દરેક એન્ટ્રી આપોઆપ Sheet માં સેવ કરો</string>
+
+    <string name="notes_title">મારી નોંધ અને રિમાઇન્ડર</string>
+    <string name="notes_add">નવી નોંધ ઉમેરો</string>
+    <string name="notes_edit">નોંધ સુધારો</string>
+
+    <string name="error_generic">ડેટા લોડ કરવામાં મુશ્કેલી આવી. ફરી પ્રયાસ કરો.</string>
+    <string name="cd_hero_banner">પર્સનલ ફાઇનાન્સ વેલકમ બેનર</string>
+    <string name="cd_savings_illustration">બચત વોલ્ટ ચિત્ર</string>
+</resources>

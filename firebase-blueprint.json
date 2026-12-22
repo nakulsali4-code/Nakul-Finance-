@@ -1,0 +1,408 @@
+{
+  "entities": {
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "A personal income or expense transaction entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "transactionCode": {
+          "type": "string",
+          "description": "Auto-generated unique transaction reference ID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE", "TRANSFER"],
+          "description": "Transaction type."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Transaction amount in paise (1 INR = 100 paise)."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category document ID."
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "Category display name."
+        },
+        "paymentMode": {
+          "type": "string",
+          "enum": ["CASH", "UPI", "BANK_TRANSFER", "OTHER"],
+          "description": "Mode of payment."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "timeText": {
+          "type": "string",
+          "description": "Time of transaction in HH:mm format."
+        },
+        "timestampMillis": {
+          "type": "integer",
+          "description": "Combined date and time in epoch milliseconds for sorting."
+        },
+        "remark": {
+          "type": "string",
+          "description": "Optional description or remark."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "transactionCode",
+        "type",
+        "amountPaise",
+        "categoryId",
+        "categoryName",
+        "paymentMode",
+        "dateKey",
+        "timeText",
+        "timestampMillis",
+        "remark",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinanceCategory": {
+      "title": "FinanceCategory",
+      "description": "User-customizable income or expense category.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Category display name."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE"],
+          "description": "Whether the category is for income or expense."
+        },
+        "iconKey": {
+          "type": "string",
+          "description": "Material icon identifier key."
+        },
+        "colorHex": {
+          "type": "integer",
+          "description": "ARGB color value as integer."
+        },
+        "systemDefault": {
+          "type": "boolean",
+          "description": "Whether seeded as a default category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "type",
+        "iconKey",
+        "colorHex",
+        "systemDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsTarget": {
+      "title": "SavingsTarget",
+      "description": "Monthly savings target configured by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "yearMonth": {
+          "type": "string",
+          "description": "Target month in YYYY-MM format."
+        },
+        "targetAmountPaise": {
+          "type": "integer",
+          "description": "Monthly target savings amount in paise."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional goal note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "yearMonth",
+        "targetAmountPaise",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsEntry": {
+      "title": "SavingsEntry",
+      "description": "Dedicated savings deposit or withdrawal record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Savings title or instrument (e.g. FD, SIP, Bank Savings)."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Saved amount in paise."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "timestampMillis": {
+          "type": "integer",
+          "description": "Timestamp in epoch milliseconds."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "amountPaise",
+        "dateKey",
+        "timestampMillis",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DebtEntry": {
+      "title": "DebtEntry",
+      "description": "Personal payable (દેવું) or receivable (લેણું) ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["PAYABLE", "RECEIVABLE"],
+          "description": "Whether the user owes money (PAYABLE) or expects to receive money (RECEIVABLE)."
+        },
+        "personName": {
+          "type": "string",
+          "description": "Name of person or party."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Original total amount in paise."
+        },
+        "paidPaise": {
+          "type": "integer",
+          "description": "Amount already paid or received in paise."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "SETTLED"],
+          "description": "Settlement status."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Entry date in YYYY-MM-DD format."
+        },
+        "dueDateKey": {
+          "type": "string",
+          "description": "Optional due date in YYYY-MM-DD format or empty string."
+        },
+        "timestampMillis": {
+          "type": "integer",
+          "description": "Timestamp in epoch milliseconds for sorting."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "personName",
+        "amountPaise",
+        "paidPaise",
+        "status",
+        "dateKey",
+        "dueDateKey",
+        "timestampMillis",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NoteEntry": {
+      "title": "NoteEntry",
+      "description": "Personal note with optional reminder date/time.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Note title."
+        },
+        "content": {
+          "type": "string",
+          "description": "Note details or body text."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned to the top."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the note/reminder is marked done."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether a reminder notification is enabled."
+        },
+        "reminderAtMillis": {
+          "type": "integer",
+          "description": "Scheduled reminder epoch millis or 0."
+        },
+        "reminderDateKey": {
+          "type": "string",
+          "description": "Reminder date in YYYY-MM-DD format or empty string."
+        },
+        "reminderTimeText": {
+          "type": "string",
+          "description": "Reminder time in HH:mm format or empty string."
+        },
+        "updatedMillis": {
+          "type": "integer",
+          "description": "Client update timestamp in millis for ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "content",
+        "pinned",
+        "completed",
+        "reminderEnabled",
+        "reminderAtMillis",
+        "reminderDateKey",
+        "reminderTimeText",
+        "updatedMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/FinanceTransaction"
+      },
+      "description": "User-scoped income and expense transactions."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/FinanceCategory"
+      },
+      "description": "User-scoped income and expense categories."
+    },
+    "/users/{userId}/savingsTargets/{targetId}": {
+      "schema": {
+        "$ref": "#/entities/SavingsTarget"
+      },
+      "description": "User-scoped monthly savings targets keyed by YYYY-MM."
+    },
+    "/users/{userId}/savingsEntries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/SavingsEntry"
+      },
+      "description": "User-scoped dedicated savings deposit records."
+    },
+    "/users/{userId}/debtEntries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/DebtEntry"
+      },
+      "description": "User-scoped payable (દેવું) and receivable (લેણું) ledger entries."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/NoteEntry"
+      },
+      "description": "User-scoped personal notes and reminders."
+    }
+  }
+}

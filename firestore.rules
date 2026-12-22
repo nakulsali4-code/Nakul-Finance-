@@ -1,0 +1,250 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      function isValidTransaction(data) {
+        return data.userId == request.auth.uid &&
+               data.transactionCode is string && data.transactionCode.size() >= 3 && data.transactionCode.size() <= 40 &&
+               data.type in ['INCOME', 'EXPENSE', 'TRANSFER'] &&
+               data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000000 &&
+               data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128 &&
+               data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
+               data.paymentMode in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'] &&
+               data.dateKey is string && data.dateKey.size() == 10 &&
+               data.timeText is string && data.timeText.size() == 5 &&
+               data.timestampMillis is int && data.timestampMillis > 0 &&
+               data.remark is string && data.remark.size() <= 300;
+      }
+
+      allow get: if isOwner(userId) && transactionId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       transactionId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'transactionCode', 'type', 'amountPaise',
+                         'categoryId', 'categoryName', 'paymentMode', 'dateKey',
+                         'timeText', 'timestampMillis', 'remark', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidTransaction(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       transactionId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.transactionCode == resource.data.transactionCode &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidTransaction(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'type', 'amountPaise', 'categoryId', 'categoryName',
+                         'paymentMode', 'dateKey', 'timeText', 'timestampMillis',
+                         'remark', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && transactionId.size() <= 128;
+    }
+
+    match /users/{userId}/categories/{categoryId} {
+      function isValidCategory(data) {
+        return data.userId == request.auth.uid &&
+               data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+               data.type in ['INCOME', 'EXPENSE'] &&
+               data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+               data.colorHex is int &&
+               data.systemDefault is bool;
+      }
+
+      allow get: if isOwner(userId) && categoryId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       categoryId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'name', 'type', 'iconKey', 'colorHex',
+                         'systemDefault', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidCategory(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       categoryId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidCategory(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'name', 'type', 'iconKey', 'colorHex', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && categoryId.size() <= 128;
+    }
+
+    match /users/{userId}/savingsTargets/{targetId} {
+      function isValidSavingsTarget(data) {
+        return data.userId == request.auth.uid &&
+               data.yearMonth is string && data.yearMonth.size() == 7 &&
+               data.targetAmountPaise is int && data.targetAmountPaise >= 0 && data.targetAmountPaise <= 1000000000000 &&
+               data.note is string && data.note.size() <= 200;
+      }
+
+      allow get: if isOwner(userId) && targetId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       targetId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'yearMonth', 'targetAmountPaise', 'note',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidSavingsTarget(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       targetId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.yearMonth == resource.data.yearMonth &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidSavingsTarget(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'targetAmountPaise', 'note', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && targetId.size() <= 128;
+    }
+
+    match /users/{userId}/savingsEntries/{entryId} {
+      function isValidSavingsEntry(data) {
+        return data.userId == request.auth.uid &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+               data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000000 &&
+               data.dateKey is string && data.dateKey.size() == 10 &&
+               data.timestampMillis is int && data.timestampMillis > 0 &&
+               data.note is string && data.note.size() <= 200;
+      }
+
+      allow get: if isOwner(userId) && entryId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       entryId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'title', 'amountPaise', 'dateKey',
+                         'timestampMillis', 'note', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidSavingsEntry(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       entryId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidSavingsEntry(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'title', 'amountPaise', 'dateKey', 'timestampMillis', 'note', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && entryId.size() <= 128;
+    }
+
+    match /users/{userId}/debtEntries/{entryId} {
+      function isValidDebtEntry(data) {
+        return data.userId == request.auth.uid &&
+               data.type in ['PAYABLE', 'RECEIVABLE'] &&
+               data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 60 &&
+               data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000000 &&
+               data.paidPaise is int && data.paidPaise >= 0 && data.paidPaise <= data.amountPaise &&
+               data.status in ['PENDING', 'SETTLED'] &&
+               data.dateKey is string && data.dateKey.size() == 10 &&
+               data.dueDateKey is string && (data.dueDateKey.size() == 0 || data.dueDateKey.size() == 10) &&
+               data.timestampMillis is int && data.timestampMillis > 0 &&
+               data.note is string && data.note.size() <= 200;
+      }
+
+      allow get: if isOwner(userId) && entryId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       entryId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'type', 'personName', 'amountPaise', 'paidPaise',
+                         'status', 'dateKey', 'dueDateKey', 'timestampMillis',
+                         'note', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidDebtEntry(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       entryId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidDebtEntry(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'type', 'personName', 'amountPaise', 'paidPaise', 'status',
+                         'dateKey', 'dueDateKey', 'timestampMillis', 'note', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && entryId.size() <= 128;
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      function isValidNote(data) {
+        return data.userId == request.auth.uid &&
+               data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+               data.content is string && data.content.size() <= 2000 &&
+               data.pinned is bool &&
+               data.completed is bool &&
+               data.reminderEnabled is bool &&
+               data.reminderAtMillis is int && data.reminderAtMillis >= 0 &&
+               data.reminderDateKey is string && (data.reminderDateKey.size() == 0 || data.reminderDateKey.size() == 10) &&
+               data.reminderTimeText is string && (data.reminderTimeText.size() == 0 || data.reminderTimeText.size() == 5) &&
+               data.updatedMillis is int && data.updatedMillis > 0;
+      }
+
+      allow get: if isOwner(userId) && noteId.size() <= 128;
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       noteId.size() <= 128 &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'title', 'content', 'pinned', 'completed',
+                         'reminderEnabled', 'reminderAtMillis', 'reminderDateKey',
+                         'reminderTimeText', 'updatedMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidNote(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+                       noteId.size() <= 128 &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
+                       isValidNote(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'title', 'content', 'pinned', 'completed',
+                         'reminderEnabled', 'reminderAtMillis', 'reminderDateKey',
+                         'reminderTimeText', 'updatedMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && noteId.size() <= 128;
+    }
+  }
+}
