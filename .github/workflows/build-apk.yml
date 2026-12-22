@@ -43,22 +43,39 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore debug keystore
+      - name: Restore or generate debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -f debug.keystore ]; then
-            echo "Using existing debug.keystore ($(wc -c < debug.keystore) bytes)"
+            echo "Using existing debug.keystore"
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret ($(wc -c < debug.keystore) bytes)"
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
           elif [ -f debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64 file ($(wc -c < debug.keystore) bytes)"
+            echo "Restored debug.keystore from debug.keystore.base64 file"
           else
-            echo "::error::Missing debug.keystore! Add secret DEBUG_KEYSTORE_BASE64 in GitHub Settings -> Secrets and variables -> Actions so Google Sign-In works."
-            exit 1
+            echo "::warning::debug.keystore.base64 not found; generating a debug keystore for this build."
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
+          FINGERPRINTS=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true)
+          echo "$FINGERPRINTS"
+          {
+            echo "### APK Signing Fingerprint"
+            echo "If Google Sign-In shows an error after installing, add this SHA-1 in Firebase Console -> Project Settings -> Your Android app:"
+            echo '```'
+            echo "$FINGERPRINTS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Debug APK
         run: |
