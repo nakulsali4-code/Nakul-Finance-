@@ -1,0 +1,137 @@
+package com.example.data
+
+import android.content.Context
+import android.util.Base64
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+private val Context.appLockDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "app_lock_prefs"
+)
+
+data class AppLockConfig(
+    val isLockEnabled: Boolean = false,
+    val hasPassword: Boolean = false,
+    val setupSkipped: Boolean = false,
+    val greetingName: String = DEFAULT_GREETING_NAME,
+    val isLoaded: Boolean = false
+) {
+    companion object {
+        const val DEFAULT_GREETING_NAME = "Mr. Nakul"
+    }
+}
+
+class AppLockManager(private val context: Context) {
+
+    private object Keys {
+        val PASSWORD_HASH = stringPreferencesKey("password_hash")
+        val PASSWORD_SALT = stringPreferencesKey("password_salt")
+        val LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
+        val SETUP_SKIPPED = booleanPreferencesKey("setup_skipped")
+        val GREETING_NAME = stringPreferencesKey("greeting_name")
+    }
+
+    val configFlow: Flow<AppLockConfig> = context.appLockDataStore.data.map { prefs ->
+        val hash = prefs[Keys.PASSWORD_HASH].orEmpty()
+        val salt = prefs[Keys.PASSWORD_SALT].orEmpty()
+        val hasPassword = hash.isNotBlank() && salt.isNotBlank()
+        val rawName = prefs[Keys.GREETING_NAME]?.trim().orEmpty()
+        AppLockConfig(
+            isLockEnabled = hasPassword && (prefs[Keys.LOCK_ENABLED] ?: false),
+            hasPassword = hasPassword,
+            setupSkipped = prefs[Keys.SETUP_SKIPPED] ?: false,
+            greetingName = rawName.ifBlank { AppLockConfig.DEFAULT_GREETING_NAME },
+            isLoaded = true
+        )
+    }
+
+    suspend fun setPassword(newPassword: String) {
+        val clean = newPassword.trim()
+        require(clean.length >= MIN_PASSWORD_LENGTH) {
+            "Password must be at least $MIN_PASSWORD_LENGTH characters"
+        }
+        val (saltB64, hashB64) = withContext(Dispatchers.Default) {
+            val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+            val hash = deriveHash(clean, salt)
+            Base64.encodeToString(salt, Base64.NO_WRAP) to
+                Base64.encodeToString(hash, Base64.NO_WRAP)
+        }
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.PASSWORD_SALT] = saltB64
+            prefs[Keys.PASSWORD_HASH] = hashB64
+            prefs[Keys.LOCK_ENABLED] = true
+            prefs[Keys.SETUP_SKIPPED] = true
+        }
+    }
+
+    suspend fun verifyPassword(attempt: String): Boolean {
+        val prefs = context.appLockDataStore.data.first()
+        val saltB64 = prefs[Keys.PASSWORD_SALT].orEmpty()
+        val storedHashB64 = prefs[Keys.PASSWORD_HASH].orEmpty()
+        if (saltB64.isBlank() || storedHashB64.isBlank()) return false
+
+        return withContext(Dispatchers.Default) {
+            try {
+                val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+                val storedHash = Base64.decode(storedHashB64, Base64.NO_WRAP)
+                val computedHash = deriveHash(attempt.trim(), salt)
+                MessageDigest.isEqual(computedHash, storedHash)
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    suspend fun disablePassword() {
+        context.appLockDataStore.edit { prefs ->
+            prefs.remove(Keys.PASSWORD_HASH)
+            prefs.remove(Keys.PASSWORD_SALT)
+            prefs[Keys.LOCK_ENABLED] = false
+            prefs[Keys.SETUP_SKIPPED] = true
+        }
+    }
+
+    suspend fun markSetupSkipped() {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.SETUP_SKIPPED] = true
+        }
+    }
+
+    suspend fun updateGreetingName(name: String) {
+        val cleaned = name.trim().ifBlank { AppLockConfig.DEFAULT_GREETING_NAME }
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.GREETING_NAME] = cleaned
+        }
+    }
+
+    private fun deriveHash(password: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_LENGTH_BITS)
+        return try {
+            val factory = SecretKeyFactory.getInstance(PBKDF2_ALGORITHM)
+            factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    companion object {
+        const val MIN_PASSWORD_LENGTH = 4
+        private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
+        private const val ITERATIONS = 120_000
+        private const val KEY_LENGTH_BITS = 256
+        private const val SALT_BYTES = 16
+    }
+}

@@ -67,8 +67,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.auth.AuthScreen
 import com.example.auth.signOut
+import com.example.data.AppLockConfig
+import com.example.data.AppLockManager
 import com.example.data.FinanceRepository
 import com.example.data.GoogleSheetsSyncManager
 import com.example.model.DebtEntry
@@ -80,11 +88,14 @@ import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.reminder.NoteReminderScheduler
 import com.example.reminder.ReminderReceiver
+import com.example.ui.components.AppLockSettingsSheet
 import com.example.ui.components.DebtFormSheet
 import com.example.ui.components.GoogleSheetsSettingsSheet
 import com.example.ui.components.NoteFormSheet
 import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
+import com.example.ui.screens.AppLockSetupScreen
+import com.example.ui.screens.AppLockUnlockScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DebtsScreen
@@ -93,6 +104,7 @@ import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SavingsScreen
 import com.example.ui.screens.TasksScreen
+import com.example.ui.screens.WelcomeSplashScreen
 import com.example.ui.theme.PersonalFinanceTheme
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
@@ -150,26 +162,108 @@ private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun AppContent(
     openScreenRequest: String? = null,
     onConsumeOpenScreen: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+    val appLockManager = remember(context.applicationContext) {
+        AppLockManager(context.applicationContext)
+    }
+    val lockConfig by appLockManager.configFlow
+        .collectAsStateWithLifecycle(initialValue = AppLockConfig())
+
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+    var splashTimerDone by rememberSaveable { mutableStateOf(false) }
+    var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
+    var skippedSetupThisSession by rememberSaveable { mutableStateOf(false) }
+    var wentToBackground by rememberSaveable { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, lockConfig.isLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            val changingConfig = context.findActivity()?.isChangingConfigurations == true
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (!changingConfig && lockConfig.isLockEnabled) {
+                        wentToBackground = true
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (wentToBackground && lockConfig.isLockEnabled) {
+                        wentToBackground = false
+                        isAppUnlocked = false
+                        splashTimerDone = false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (!splashTimerDone || !lockConfig.isLoaded) {
+        WelcomeSplashScreen(
+            greetingName = lockConfig.greetingName,
+            onFinished = { splashTimerDone = true }
+        )
+    } else if (lockConfig.isLockEnabled && !isAppUnlocked) {
+        AppLockUnlockScreen(
+            greetingName = lockConfig.greetingName,
+            isSignedIn = currentUser != null,
+            onVerifyPassword = { attempt -> appLockManager.verifyPassword(attempt) },
+            onForgotPasswordReset = {
+                appLockManager.disablePassword()
+                signOut(credentialManager = credentialManager, scope = scope)
+                isAppUnlocked = true
+            },
+            onUnlocked = { isAppUnlocked = true }
+        )
+    } else if (!lockConfig.isLockEnabled && !lockConfig.setupSkipped && !skippedSetupThisSession) {
+        AppLockSetupScreen(
+            greetingName = lockConfig.greetingName,
+            onSetPassword = { password ->
+                appLockManager.setPassword(password)
+                isAppUnlocked = true
+            },
+            onSkip = {
+                appLockManager.markSetupSkipped()
+                skippedSetupThisSession = true
+                isAppUnlocked = true
+            }
+        )
     } else {
-        key(user.uid) {
-            FinanceAppShell(
-                currentUserId = user.uid,
-                userDisplayName = user.displayName,
-                openScreenRequest = openScreenRequest,
-                onConsumeOpenScreen = onConsumeOpenScreen
-            )
+        val user = currentUser
+        if (user == null) {
+            AuthScreen(onAuthSuccess = {})
+        } else {
+            key(user.uid) {
+                FinanceAppShell(
+                    currentUserId = user.uid,
+                    userDisplayName = user.displayName,
+                    appLockManager = appLockManager,
+                    lockConfig = lockConfig,
+                    onLockNow = {
+                        isAppUnlocked = false
+                        splashTimerDone = false
+                    },
+                    openScreenRequest = openScreenRequest,
+                    onConsumeOpenScreen = onConsumeOpenScreen
+                )
+            }
         }
     }
 }
@@ -178,6 +272,9 @@ fun AppContent(
 fun FinanceAppShell(
     currentUserId: String,
     userDisplayName: String?,
+    appLockManager: AppLockManager,
+    lockConfig: AppLockConfig,
+    onLockNow: () -> Unit,
     openScreenRequest: String? = null,
     onConsumeOpenScreen: () -> Unit = {}
 ) {
@@ -230,6 +327,7 @@ fun FinanceAppShell(
     var showTaskFormSheet by remember { mutableStateOf(false) }
     var editingTaskEntry by remember { mutableStateOf<TaskEntry?>(null) }
     var showSheetSettings by remember { mutableStateOf(false) }
+    var showLockSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(openScreenRequest) {
         when (openScreenRequest) {
@@ -589,6 +687,10 @@ fun FinanceAppShell(
                                         onOpenSheetSettings = {
                                             showSheetSettings = true
                                         },
+                                        isAppLockEnabled = lockConfig.isLockEnabled,
+                                        onOpenLockSettings = {
+                                            showLockSettings = true
+                                        },
                                         onEditTransaction = { tx ->
                                             editingTransaction = tx
                                             sheetInitialType = tx.parsedType
@@ -816,6 +918,18 @@ fun FinanceAppShell(
                                     onDisconnect = {
                                         viewModel.disconnectGoogleSheet()
                                     }
+                                )
+                            }
+
+                            if (showLockSettings) {
+                                AppLockSettingsSheet(
+                                    lockConfig = lockConfig,
+                                    onDismiss = { showLockSettings = false },
+                                    onVerifyCurrentPassword = { pwd -> appLockManager.verifyPassword(pwd) },
+                                    onSetOrChangePassword = { pwd -> appLockManager.setPassword(pwd) },
+                                    onDisablePassword = { appLockManager.disablePassword() },
+                                    onUpdateGreetingName = { name -> appLockManager.updateGreetingName(name) },
+                                    onLockNow = onLockNow
                                 )
                             }
                         }

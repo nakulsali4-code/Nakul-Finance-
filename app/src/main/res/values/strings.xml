@@ -79,6 +79,24 @@
     <string name="tasks_add">નવો ટાસ્ક ઉમેરો</string>
     <string name="tasks_edit">ટાસ્ક સુધારો</string>
 
+    <string name="lock_title">ઍપ લોક અને પાસવર્ડ</string>
+    <string name="lock_welcome_prefix">Welcome</string>
+    <string name="lock_subtitle_gu">તમારું પર્સનલ ફાઇનાન્સ સુરક્ષિત છે</string>
+    <string name="lock_enter_password">પાસવર્ડ દાખલ કરો</string>
+    <string name="lock_new_password">નવો પાસવર્ડ (ઓછામાં ઓછા 4 અક્ષર/અંક)</string>
+    <string name="lock_confirm_password">પાસવર્ડ ફરીથી લખો</string>
+    <string name="lock_current_password">હાલનો પાસવર્ડ</string>
+    <string name="lock_unlock">અનલોક કરો</string>
+    <string name="lock_set_password">પાસવર્ડ સેટ કરો</string>
+    <string name="lock_change_password">પાસવર્ડ બદલો</string>
+    <string name="lock_disable_password">પાસવર્ડ બંધ કરો</string>
+    <string name="lock_skip">હમણાં છોડો</string>
+    <string name="lock_now">અત્યારે લોક કરો</string>
+    <string name="lock_forgot_password">પાસવર્ડ ભૂલી ગયા?</string>
+    <string name="lock_greeting_label">વેલકમ નામ</string>
+    <string name="cd_show_password">પાસવર્ડ બતાવો</string>
+    <string name="cd_hide_password">પાસવર્ડ છુપાવો</string>
+
     <string name="error_generic">ડેટા લોડ કરવામાં મુશ્કેલી આવી. ફરી પ્રયાસ કરો.</string>
     <string name="cd_hero_banner">પર્સનલ ફાઇનાન્સ વેલકમ બેનર</string>
     <string name="cd_savings_illustration">બચત વોલ્ટ ચિત્ર</string>

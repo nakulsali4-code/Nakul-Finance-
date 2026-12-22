@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
@@ -89,6 +91,8 @@ fun DashboardScreen(
     onOpenTasks: () -> Unit,
     onAddTask: () -> Unit,
     onOpenSheetSettings: () -> Unit,
+    isAppLockEnabled: Boolean,
+    onOpenLockSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
     onViewAllHistory: () -> Unit,
     onSignOut: () -> Unit,
@@ -111,82 +115,119 @@ fun DashboardScreen(
         ) {
             // Top Greeting Header
             item {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "નમસ્તે${if (!userDisplayName.isNullOrBlank()) ", $userDisplayName" else ""}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = stringResource(R.string.app_title_gu),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "નમસ્તે${if (!userDisplayName.isNullOrBlank()) ", $userDisplayName" else ""}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.app_title_gu),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onOpenLockSettings,
+                                modifier = Modifier.testTag("dashboard_header_lock_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isAppLockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                    contentDescription = stringResource(R.string.lock_title),
+                                    tint = if (isAppLockEnabled) {
+                                        financeColors.income
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenSheetSettings,
+                                modifier = Modifier.testTag("dashboard_header_sheets_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.TableChart,
+                                    contentDescription = stringResource(R.string.sheets_title),
+                                    tint = if (sheetSyncConfig.isConfigured) {
+                                        financeColors.income
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            IconButton(
+                                onClick = onSignOut,
+                                modifier = Modifier.testTag("sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = stringResource(R.string.auth_sign_out),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
                             onClick = { onOpenDebts(null) },
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(48.dp)
                                 .testTag("dashboard_header_debts_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ReceiptLong,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "દેવું-લેણું",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
-                        IconButton(
-                            onClick = onOpenNotes,
-                            modifier = Modifier.testTag("dashboard_header_notes_btn")
+                        OutlinedButton(
+                            onClick = onOpenLockSettings,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("dashboard_header_lock_chip")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.StickyNote2,
-                                contentDescription = stringResource(R.string.notes_title),
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = if (isAppLockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                contentDescription = null,
+                                tint = if (isAppLockEnabled) financeColors.income else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp)
                             )
-                        }
-                        IconButton(
-                            onClick = onOpenSheetSettings,
-                            modifier = Modifier.testTag("dashboard_header_sheets_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.TableChart,
-                                contentDescription = stringResource(R.string.sheets_title),
-                                tint = if (sheetSyncConfig.isConfigured) {
-                                    financeColors.income
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        IconButton(
-                            onClick = onSignOut,
-                            modifier = Modifier.testTag("sign_out_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = stringResource(R.string.auth_sign_out),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isAppLockEnabled) "લોક ચાલુ" else "પાસવર્ડ સેટ કરો",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
