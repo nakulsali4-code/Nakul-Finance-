@@ -96,6 +96,7 @@ import com.example.data.AppLockManager
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
+import com.example.util.CustomWallpaperBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -103,6 +104,9 @@ import kotlinx.coroutines.launch
 fun WelcomeSplashScreen(
     greetingName: String,
     onFinished: () -> Unit,
+    wallpaperPath: String = "",
+    wallpaperVersion: Long = 0L,
+    wallpaperDimAlpha: Float = 0.62f,
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
@@ -207,6 +211,13 @@ fun WelcomeSplashScreen(
             .testTag("welcome_splash_screen"),
         contentAlignment = Alignment.Center
     ) {
+        if (wallpaperPath.isNotBlank()) {
+            CustomWallpaperBackground(
+                wallpaperPath = wallpaperPath,
+                wallpaperVersion = wallpaperVersion,
+                dimAlpha = wallpaperDimAlpha
+            )
+        }
         Column(
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -328,6 +339,9 @@ fun AppLockUnlockScreen(
     onVerifyPassword: suspend (String) -> Boolean,
     onForgotPasswordReset: suspend () -> Unit,
     onUnlocked: () -> Unit,
+    wallpaperPath: String = "",
+    wallpaperVersion: Long = 0L,
+    wallpaperDimAlpha: Float = 0.62f,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -414,7 +428,12 @@ fun AppLockUnlockScreen(
         }
     }
 
-    LockScreenBackdrop(modifier = modifier) {
+    LockScreenBackdrop(
+        wallpaperPath = wallpaperPath,
+        wallpaperVersion = wallpaperVersion,
+        wallpaperDimAlpha = wallpaperDimAlpha,
+        modifier = modifier
+    ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 460.dp)
@@ -680,6 +699,9 @@ fun AppLockSetupScreen(
     greetingName: String,
     onSetPassword: suspend (String) -> Unit,
     onSkip: suspend () -> Unit,
+    wallpaperPath: String = "",
+    wallpaperVersion: Long = 0L,
+    wallpaperDimAlpha: Float = 0.62f,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -716,7 +738,12 @@ fun AppLockSetupScreen(
         }
     }
 
-    LockScreenBackdrop(modifier = modifier) {
+    LockScreenBackdrop(
+        wallpaperPath = wallpaperPath,
+        wallpaperVersion = wallpaperVersion,
+        wallpaperDimAlpha = wallpaperDimAlpha,
+        modifier = modifier
+    ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 460.dp)
@@ -916,6 +943,9 @@ fun AppLockSetupScreen(
 
 @Composable
 private fun LockScreenBackdrop(
+    wallpaperPath: String = "",
+    wallpaperVersion: Long = 0L,
+    wallpaperDimAlpha: Float = 0.62f,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -937,6 +967,13 @@ private fun LockScreenBackdrop(
             .imePadding(),
         contentAlignment = Alignment.Center
     ) {
+        if (wallpaperPath.isNotBlank()) {
+            CustomWallpaperBackground(
+                wallpaperPath = wallpaperPath,
+                wallpaperVersion = wallpaperVersion,
+                dimAlpha = wallpaperDimAlpha
+            )
+        }
         content()
     }
 }

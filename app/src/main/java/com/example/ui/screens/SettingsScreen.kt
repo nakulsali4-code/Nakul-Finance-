@@ -4,7 +4,9 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -68,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -92,6 +98,7 @@ import com.example.ui.theme.OceanPrimary
 import com.example.ui.theme.SavingsTeal
 import com.example.ui.theme.SunsetPrimary
 import com.example.util.AppUpdateHelper
+import com.example.util.rememberWallpaperImage
 import kotlinx.coroutines.launch
 
 @Composable
@@ -106,6 +113,9 @@ fun SettingsScreen(
     onBiometricToggled: suspend (Boolean) -> Unit,
     onThemeModeChanged: suspend (AppThemeMode) -> Unit,
     onColorPaletteChanged: suspend (AppColorPalette) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onRemoveWallpaper: suspend () -> Unit,
+    onWallpaperDimChanged: suspend (Float) -> Unit,
     onNotificationsToggled: suspend (Boolean) -> Unit,
     onSendTestNotification: () -> Unit,
     onOpenSheetSettings: () -> Unit,
@@ -471,6 +481,152 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        HorizontalDivider()
+
+                        // Custom Photo Wallpaper / Theme
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.Wallpaper,
+                                tint = financeColors.balancePink
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.wallpaper_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (lockConfig.hasWallpaper) {
+                                        "તમારો પસંદ કરેલો ફોટો બેકગ્રાઉન્ડમાં ચાલુ છે"
+                                    } else {
+                                        "ગેલેરીમાંથી તમારો મનપસંદ ફોટો ઍપના બેકગ્રાઉન્ડમાં મૂકો"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (lockConfig.hasWallpaper) {
+                            val previewBitmap = rememberWallpaperImage(
+                                lockConfig.wallpaperPath,
+                                lockConfig.wallpaperVersion
+                            )
+                            if (previewBitmap != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(132.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                ) {
+                                    Image(
+                                        bitmap = previewBitmap,
+                                        contentDescription = stringResource(R.string.wallpaper_title),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                MaterialTheme.colorScheme.background.copy(
+                                                    alpha = lockConfig.wallpaperDimAlpha
+                                                )
+                                            )
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(horizontal = 16.dp)
+                                    ) {
+                                        Text(
+                                            text = "₹1,25,000 • પ્રીવ્યૂ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.wallpaper_dim_label),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Slider(
+                                    value = lockConfig.wallpaperDimAlpha,
+                                    onValueChange = { value ->
+                                        scope.launch { onWallpaperDimChanged(value) }
+                                    },
+                                    valueRange = 0.25f..0.85f,
+                                    modifier = Modifier.testTag("settings_wallpaper_dim_slider")
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = onPickWallpaper,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_pick_wallpaper_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Wallpaper,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (lockConfig.hasWallpaper) {
+                                        stringResource(R.string.wallpaper_change_button)
+                                    } else {
+                                        stringResource(R.string.wallpaper_pick_button)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (lockConfig.hasWallpaper) {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch { onRemoveWallpaper() }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = financeColors.expense
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("settings_remove_wallpaper_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = stringResource(R.string.wallpaper_remove_button),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "હટાવો",
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -598,9 +754,13 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     text = if (sheetSyncConfig.isConfigured) {
-                                        if (sheetSyncConfig.autoSyncEnabled) "જોડાયેલ છે • ઓટો-સિંક ચાલુ" else "જોડાયેલ છે • મેન્યુઅલ"
+                                        if (sheetSyncConfig.autoSyncEnabled) {
+                                            "જોડાયેલ છે • ઓટો-સિંક (લોગ આઉટ વખતે પણ)"
+                                        } else {
+                                            "જોડાયેલ છે • મેન્યુઅલ"
+                                        }
                                     } else {
-                                        "હજુ જોડાયેલ નથી — સેટ કરવા ક્લિક કરો"
+                                        "હજુ જોડાયેલ નથી — એક વાર સેટ કરવા ક્લિક કરો"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

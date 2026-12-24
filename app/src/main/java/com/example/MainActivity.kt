@@ -3,9 +3,14 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,9 +44,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -108,6 +116,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.screens.WelcomeSplashScreen
 import com.example.ui.theme.PersonalFinanceTheme
+import com.example.util.CustomWallpaperBackground
+import com.example.util.WallpaperHelper
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -117,6 +127,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 
 enum class FinanceTab(
     val labelRes: Int,
@@ -232,7 +243,10 @@ fun AppContent(
     if (!splashTimerDone || !lockConfig.isLoaded) {
         WelcomeSplashScreen(
             greetingName = lockConfig.greetingName,
-            onFinished = { splashTimerDone = true }
+            onFinished = { splashTimerDone = true },
+            wallpaperPath = lockConfig.wallpaperPath,
+            wallpaperVersion = lockConfig.wallpaperVersion,
+            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha
         )
     } else if (lockConfig.isLockEnabled && !isAppUnlocked) {
         AppLockUnlockScreen(
@@ -245,7 +259,10 @@ fun AppContent(
                 signOut(credentialManager = credentialManager, scope = scope)
                 isAppUnlocked = true
             },
-            onUnlocked = { isAppUnlocked = true }
+            onUnlocked = { isAppUnlocked = true },
+            wallpaperPath = lockConfig.wallpaperPath,
+            wallpaperVersion = lockConfig.wallpaperVersion,
+            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha
         )
     } else if (!lockConfig.isLockEnabled && !lockConfig.setupSkipped && !skippedSetupThisSession) {
         AppLockSetupScreen(
@@ -258,7 +275,10 @@ fun AppContent(
                 appLockManager.markSetupSkipped()
                 skippedSetupThisSession = true
                 isAppUnlocked = true
-            }
+            },
+            wallpaperPath = lockConfig.wallpaperPath,
+            wallpaperVersion = lockConfig.wallpaperVersion,
+            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha
         )
     } else {
         val user = currentUser
@@ -319,20 +339,38 @@ fun FinanceAppShell(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isSyncingSheet by viewModel.isSyncingSheet.collectAsStateWithLifecycle()
+    val sheetSyncConfig by viewModel.sheetSyncConfig.collectAsStateWithLifecycle()
+    var isSigningOutWithSync by remember { mutableStateOf(false) }
+
     val performSignOut: () -> Unit = {
-        signOut(
-            credentialManager = credentialManager,
-            scope = scope,
-            onBeforeSignOut = { viewModel.prepareForSignOut() }
-        )
+        if (!isSigningOutWithSync) {
+            scope.launch {
+                val shouldSync = sheetSyncConfig.isConfigured &&
+                    sheetSyncConfig.autoSyncEnabled &&
+                    uiState is UiState.Success
+                if (shouldSync) {
+                    isSigningOutWithSync = true
+                    try {
+                        viewModel.syncAllBeforeSignOut()
+                    } catch (_: Exception) {
+                        // Proceed with sign-out even if sync fails/times out
+                    }
+                }
+                signOut(
+                    credentialManager = credentialManager,
+                    scope = scope,
+                    onBeforeSignOut = { viewModel.prepareForSignOut() },
+                    onSignOutComplete = { isSigningOutWithSync = false }
+                )
+            }
+        }
     }
 
     LaunchedEffect(currentUserId, viewModel) {
         viewModel.resumeSession()
     }
-    val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
-    val isSyncingSheet by viewModel.isSyncingSheet.collectAsStateWithLifecycle()
-    val sheetSyncConfig by viewModel.sheetSyncConfig.collectAsStateWithLifecycle()
     val reportYear by viewModel.reportYear.collectAsStateWithLifecycle()
     val reportMonth by viewModel.reportMonth.collectAsStateWithLifecycle()
     val savingsYear by viewModel.savingsYear.collectAsStateWithLifecycle()
@@ -378,6 +416,30 @@ fun FinanceAppShell(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = WallpaperHelper.saveWallpaperFromUri(context, uri)
+                res.onSuccess { (path, version) ->
+                    appLockManager.updateWallpaper(path, version)
+                    snackbarHostState.showSnackbar("તમારો ફોટો વોલપેપર સેટ થઈ ગયો!")
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "ફોટો સેટ કરવામાં ભૂલ આવી",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+    val launchWallpaperPicker: () -> Unit = {
+        wallpaperPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
     LaunchedEffect(viewModel) {
         viewModel.snackbarEvents.collect { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -393,9 +455,17 @@ fun FinanceAppShell(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 840.dp
 
+        if (lockConfig.hasWallpaper) {
+            CustomWallpaperBackground(
+                wallpaperPath = lockConfig.wallpaperPath,
+                wallpaperVersion = lockConfig.wallpaperVersion,
+                dimAlpha = lockConfig.wallpaperDimAlpha
+            )
+        }
+
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (lockConfig.hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
                 if (showSettingsScreen) {
@@ -472,7 +542,11 @@ fun FinanceAppShell(
                 if (!useNavigationRail) {
                     NavigationBar(
                         modifier = Modifier.navigationBarsPadding(),
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = if (lockConfig.hasWallpaper) {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
                     ) {
                         FinanceTab.entries.forEach { tab ->
                             val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen && currentTab == tab
@@ -513,7 +587,11 @@ fun FinanceAppShell(
                 if (useNavigationRail) {
                     NavigationRail(
                         modifier = Modifier.fillMaxHeight(),
-                        containerColor = MaterialTheme.colorScheme.surface
+                        containerColor = if (lockConfig.hasWallpaper) {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
                     ) {
                         FinanceTab.entries.forEach { tab ->
                             val selected = !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen && currentTab == tab
@@ -616,6 +694,13 @@ fun FinanceAppShell(
                                     onBiometricToggled = { enabled -> appLockManager.updateBiometricEnabled(enabled) },
                                     onThemeModeChanged = { mode -> appLockManager.updateThemeMode(mode) },
                                     onColorPaletteChanged = { palette -> appLockManager.updateColorPalette(palette) },
+                                    onPickWallpaper = launchWallpaperPicker,
+                                    onRemoveWallpaper = {
+                                        WallpaperHelper.deleteWallpaper(context, lockConfig.wallpaperPath)
+                                        appLockManager.clearWallpaper()
+                                        snackbarHostState.showSnackbar("ફોટો વોલપેપર હટાવી દેવામાં આવ્યો")
+                                    },
+                                    onWallpaperDimChanged = { alpha -> appLockManager.updateWallpaperDim(alpha) },
                                     onNotificationsToggled = { enabled ->
                                         appLockManager.updateNotificationsEnabled(enabled)
                                         viewModel.setGlobalRemindersEnabled(enabled)
@@ -746,6 +831,8 @@ fun FinanceAppShell(
                                             showSheetSettings = true
                                         },
                                         isAppLockEnabled = lockConfig.isLockEnabled,
+                                        hasWallpaper = lockConfig.hasWallpaper,
+                                        onPickWallpaper = launchWallpaperPicker,
                                         onOpenLockSettings = {
                                             showLockSettings = true
                                         },
@@ -993,6 +1080,35 @@ fun FinanceAppShell(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        if (isSigningOutWithSync) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Google Sheet માં બધો ડેટા ઓટો-સિંક થઈ રહ્યો છે…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }

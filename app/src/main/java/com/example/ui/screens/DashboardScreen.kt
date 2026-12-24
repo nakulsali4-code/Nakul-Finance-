@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -93,6 +94,8 @@ fun DashboardScreen(
     onAddTask: () -> Unit,
     onOpenSheetSettings: () -> Unit,
     isAppLockEnabled: Boolean,
+    hasWallpaper: Boolean = false,
+    onPickWallpaper: () -> Unit = {},
     onOpenLockSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
@@ -151,6 +154,20 @@ fun DashboardScreen(
                                     contentDescription = stringResource(R.string.lock_title),
                                     tint = if (isAppLockEnabled) {
                                         financeColors.income
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            IconButton(
+                                onClick = onPickWallpaper,
+                                modifier = Modifier.testTag("dashboard_header_wallpaper_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Wallpaper,
+                                    contentDescription = stringResource(R.string.wallpaper_title),
+                                    tint = if (hasWallpaper) {
+                                        financeColors.balancePink
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     }

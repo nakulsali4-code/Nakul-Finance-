@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MonthlyChartPoint(
     val year: Int,
@@ -1126,6 +1127,36 @@ class FinanceViewModel(
         }
     }
 
+    suspend fun syncAllBeforeSignOut(): Boolean {
+        val manager = sheetsSyncManager ?: return false
+        val data = (uiState.value as? UiState.Success)?.data ?: return false
+        val config = manager.getConfig(currentUserId)
+        if (!config.isConfigured || !config.autoSyncEnabled) {
+            return false
+        }
+        _isSyncingSheet.value = true
+        return try {
+            val result = withTimeoutOrNull(LOGOUT_SYNC_TIMEOUT_MS) {
+                manager.syncAll(
+                    userId = currentUserId,
+                    transactions = data.transactions,
+                    debts = data.debtEntries,
+                    savings = data.savingsEntries,
+                    notes = data.notes,
+                    tasks = data.tasks
+                )
+            }
+            result?.isSuccess == true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Auto-sync before sign-out failed", e)
+            false
+        } finally {
+            _isSyncingSheet.value = false
+        }
+    }
+
     fun saveNote(
         editingId: String?,
         title: String,
@@ -1416,5 +1447,6 @@ class FinanceViewModel(
         const val TOKEN_RETRY_DELAY_MS = 400L
         const val FIRST_PERMISSION_RETRY_MS = 450L
         const val SECOND_PERMISSION_RETRY_MS = 1100L
+        const val LOGOUT_SYNC_TIMEOUT_MS = 8000L
     }
 }

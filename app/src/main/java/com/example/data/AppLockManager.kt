@@ -6,6 +6,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
@@ -54,10 +56,17 @@ data class AppLockConfig(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.VIBRANT,
     val notificationsEnabled: Boolean = true,
+    val wallpaperPath: String = "",
+    val wallpaperVersion: Long = 0L,
+    val wallpaperDimAlpha: Float = DEFAULT_WALLPAPER_DIM,
     val isLoaded: Boolean = false
 ) {
+    val hasWallpaper: Boolean
+        get() = wallpaperPath.isNotBlank()
+
     companion object {
         const val DEFAULT_GREETING_NAME = "Mr. Nakul"
+        const val DEFAULT_WALLPAPER_DIM = 0.62f
     }
 }
 
@@ -73,6 +82,9 @@ class AppLockManager(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val WALLPAPER_PATH = stringPreferencesKey("wallpaper_path")
+        val WALLPAPER_VERSION = longPreferencesKey("wallpaper_version")
+        val WALLPAPER_DIM_ALPHA = floatPreferencesKey("wallpaper_dim_alpha")
     }
 
     val configFlow: Flow<AppLockConfig> = context.appLockDataStore.data.map { prefs ->
@@ -89,6 +101,10 @@ class AppLockManager(private val context: Context) {
             themeMode = AppThemeMode.fromRaw(prefs[Keys.THEME_MODE]),
             colorPalette = AppColorPalette.fromRaw(prefs[Keys.COLOR_PALETTE]),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            wallpaperPath = prefs[Keys.WALLPAPER_PATH].orEmpty(),
+            wallpaperVersion = prefs[Keys.WALLPAPER_VERSION] ?: 0L,
+            wallpaperDimAlpha = (prefs[Keys.WALLPAPER_DIM_ALPHA]
+                ?: AppLockConfig.DEFAULT_WALLPAPER_DIM).coerceIn(0.25f, 0.85f),
             isLoaded = true
         )
     }
@@ -173,6 +189,26 @@ class AppLockManager(private val context: Context) {
     suspend fun updateColorPalette(palette: AppColorPalette) {
         context.appLockDataStore.edit { prefs ->
             prefs[Keys.COLOR_PALETTE] = palette.name
+        }
+    }
+
+    suspend fun updateWallpaper(path: String, version: Long) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_PATH] = path
+            prefs[Keys.WALLPAPER_VERSION] = version
+        }
+    }
+
+    suspend fun clearWallpaper() {
+        context.appLockDataStore.edit { prefs ->
+            prefs.remove(Keys.WALLPAPER_PATH)
+            prefs.remove(Keys.WALLPAPER_VERSION)
+        }
+    }
+
+    suspend fun updateWallpaperDim(alpha: Float) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_DIM_ALPHA] = alpha.coerceIn(0.25f, 0.85f)
         }
     }
 

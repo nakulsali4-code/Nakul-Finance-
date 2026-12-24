@@ -112,6 +112,12 @@
     <string name="update_download_apk">હમણાં APK ડાઉનલોડ કરો</string>
     <string name="update_open_github">GitHub પેજ ખોલો</string>
 
+    <string name="wallpaper_pick_button">મારો ફોટો / વોલપેપર પસંદ કરો</string>
+    <string name="wallpaper_change_button">ફોટો બદલો</string>
+    <string name="wallpaper_remove_button">ફોટો હટાવો</string>
+    <string name="wallpaper_title">ફોટો વોલપેપર થીમ</string>
+    <string name="wallpaper_dim_label">ફોટો ઝાંખપ (વાંચવાની સ્પષ્ટતા)</string>
+
     <string name="error_generic">ડેટા લોડ કરવામાં મુશ્કેલી આવી. ફરી પ્રયાસ કરો.</string>
     <string name="cd_hero_banner">પર્સનલ ફાઇનાન્સ વેલકમ બેનર</string>
     <string name="cd_savings_illustration">બચત વોલ્ટ ચિત્ર</string>
