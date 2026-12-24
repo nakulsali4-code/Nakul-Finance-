@@ -319,6 +319,17 @@ fun FinanceAppShell(
     )
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val performSignOut: () -> Unit = {
+        signOut(
+            credentialManager = credentialManager,
+            scope = scope,
+            onBeforeSignOut = { viewModel.prepareForSignOut() }
+        )
+    }
+
+    LaunchedEffect(currentUserId, viewModel) {
+        viewModel.resumeSession()
+    }
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val isSyncingSheet by viewModel.isSyncingSheet.collectAsStateWithLifecycle()
     val sheetSyncConfig by viewModel.sheetSyncConfig.collectAsStateWithLifecycle()
@@ -578,12 +589,7 @@ fun FinanceAppShell(
                                             Text(stringResource(R.string.action_retry))
                                         }
                                         OutlinedButton(
-                                            onClick = {
-                                                signOut(
-                                                    credentialManager = credentialManager,
-                                                    scope = scope
-                                                )
-                                            },
+                                            onClick = performSignOut,
                                             modifier = Modifier.testTag("error_sign_out_btn")
                                         ) {
                                             Text(stringResource(R.string.auth_sign_out))
@@ -621,9 +627,7 @@ fun FinanceAppShell(
                                         )
                                     },
                                     onOpenSheetSettings = { showSheetSettings = true },
-                                    onSignOut = {
-                                        signOut(credentialManager = credentialManager, scope = scope)
-                                    }
+                                    onSignOut = performSignOut
                                 )
                             } else if (showTasksScreen) {
                                 TasksScreen(
@@ -757,9 +761,7 @@ fun FinanceAppShell(
                                             viewModel.clearHistoryFilters()
                                             currentTab = FinanceTab.HISTORY
                                         },
-                                        onSignOut = {
-                                            signOut(credentialManager = credentialManager, scope = scope)
-                                        }
+                                        onSignOut = performSignOut
                                     )
                                 }
 

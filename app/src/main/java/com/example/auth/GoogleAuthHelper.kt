@@ -141,7 +141,7 @@ suspend fun attemptAutoSignIn(
         if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
             Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-            Firebase.auth.currentUser?.getIdToken(false)?.await()
+            Firebase.auth.currentUser?.getIdToken(true)?.await()
             true
         } else {
             false
@@ -182,7 +182,7 @@ fun onGoogleSignInClicked(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                Firebase.auth.currentUser?.getIdToken(false)?.await()
+                Firebase.auth.currentUser?.getIdToken(true)?.await()
                 onAuthSuccess()
             } else {
                 onAuthError("અમાન્ય ઓળખપત્ર પ્રકાર.")
@@ -227,8 +227,10 @@ fun onGoogleSignInClicked(
 fun signOut(
     credentialManager: CredentialManager,
     scope: CoroutineScope,
+    onBeforeSignOut: () -> Unit = {},
     onSignOutComplete: () -> Unit = {}
 ) {
+    onBeforeSignOut()
     scope.launch {
         withContext(NonCancellable) {
             try {

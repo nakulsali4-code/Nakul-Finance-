@@ -26,8 +26,11 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -48,6 +51,18 @@ class FinanceRepository(
         check(!uid.isNullOrBlank()) { "User must be signed in with Google before accessing Firestore." }
         return uid
     }
+
+    fun isUserAuthenticated(expectedUserId: String): Boolean =
+        auth.currentUser?.uid == expectedUserId
+
+    fun observeUserMatches(expectedUserId: String): Flow<Boolean> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser?.uid == expectedUserId)
+        }
+        trySend(auth.currentUser?.uid == expectedUserId)
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
 
     suspend fun ensureValidAuthToken(forceRefresh: Boolean = false): Boolean {
         val user = auth.currentUser ?: return false
@@ -231,6 +246,9 @@ class FinanceRepository(
     }
 
     suspend fun ensureDefaultCategoriesSeeded(userId: String): Result<Unit> {
+        if (!isUserAuthenticated(userId)) {
+            return Result.success(Unit)
+        }
         val path = "users/$userId/categories"
         return try {
             val uid = requireUserId()

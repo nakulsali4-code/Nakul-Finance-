@@ -24,6 +24,7 @@ import com.example.util.FinanceDateUtils
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -204,102 +206,194 @@ class FinanceViewModel(
     val historyFilter: StateFlow<HistoryFilterState> = _historyFilter.asStateFlow()
 
     private val _retryTrigger = MutableStateFlow(0)
+    private val _isSigningOut = MutableStateFlow(false)
+    private var defaultCategoriesChecked = false
+
+    private sealed interface StreamOutcome<out T> {
+        data class Ready<T>(val data: T) : StreamOutcome<T>
+        data class Failure(
+            val streamName: String,
+            val error: Throwable,
+            val isPermissionDenied: Boolean
+        ) : StreamOutcome<Nothing>
+    }
+
+    private class TransientPermissionException(
+        val streamName: String,
+        val originalError: Throwable
+    ) : RuntimeException(originalError.message, originalError)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val uiState: StateFlow<UiState<FinanceHomeState>> = _retryTrigger
-        .flatMapLatest { attempt ->
-            flow {
+    val uiState: StateFlow<UiState<FinanceHomeState>> = combine(
+        repository.observeUserMatches(currentUserId),
+        _isSigningOut,
+        _retryTrigger
+    ) { matchesUser, isSigningOut, attempt ->
+        Triple(matchesUser, isSigningOut, attempt)
+    }.flatMapLatest { (matchesUser, isSigningOut, attempt) ->
+        flow<UiState<FinanceHomeState>> {
+            if (!matchesUser || isSigningOut) {
                 emit(UiState.Loading)
-                repository.ensureValidAuthToken(forceRefresh = attempt > 0)
-                if (attempt > 0) {
-                    repository.ensureDefaultCategoriesSeeded(currentUserId)
-                }
-                val coreStream = combine(
-                    repository.observeTransactions(currentUserId).wrapStreamError("transactions"),
-                    repository.observeCategories(currentUserId).wrapStreamError("categories"),
-                    repository.observeSavingsTargets(currentUserId).wrapStreamError("savingsTargets")
-                ) { txState, catState, targetState ->
-                    Triple(txState, catState, targetState)
-                }
-                val secondaryStream = combine(
-                    repository.observeSavingsEntries(currentUserId).wrapStreamError("savingsEntries"),
-                    repository.observeDebtEntries(currentUserId).wrapStreamError("debtEntries"),
-                    repository.observeNotes(currentUserId).wrapStreamError("notes")
-                ) { entryState, debtState, noteState ->
-                    Triple(entryState, debtState, noteState)
-                }
-                val tasksStream = repository.observeTasks(currentUserId).wrapStreamError("tasks")
-                val combinedStream = combine(coreStream, secondaryStream, tasksStream) { core, secondary, taskState ->
-                    val (txState, catState, targetState) = core
-                    val (entryState, debtState, noteState) = secondary
-                    val error = listOf(txState, catState, targetState, entryState, debtState, noteState, taskState)
-                        .filterIsInstance<UiState.Error>()
-                        .firstOrNull()
-                    if (error != null) {
-                        error
-                    } else if (
-                        txState is UiState.Success &&
-                        catState is UiState.Success &&
-                        targetState is UiState.Success &&
-                        entryState is UiState.Success &&
-                        debtState is UiState.Success &&
-                        noteState is UiState.Success &&
-                        taskState is UiState.Success
-                    ) {
-                        val transactions = txState.data
-                        val categories = catState.data
-                        val targets = targetState.data
-                        val entries = entryState.data
-                        val debts = debtState.data
-                        val notes = noteState.data
-                        val tasks = taskState.data
-                        reminderScheduler?.syncAllReminders(notes)
-                        reminderScheduler?.syncAllTaskReminders(tasks)
-                        UiState.Success(
-                            FinanceHomeState(
-                                transactions = transactions,
-                                categories = categories,
-                                savingsTargets = targets,
-                                savingsEntries = entries,
-                                debtEntries = debts,
-                                notes = notes,
-                                tasks = tasks,
-                                dashboard = buildDashboardSummary(transactions, entries, debts, notes, tasks)
-                            )
-                        )
-                    } else {
-                        UiState.Loading
-                    }
-                }
-                emitAll(combinedStream)
+                return@flow
             }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+            emit(UiState.Loading)
+            val tokenReady = repository.ensureValidAuthToken(forceRefresh = true)
+            if (!repository.isUserAuthenticated(currentUserId) || _isSigningOut.value) {
+                emit(UiState.Loading)
+                return@flow
+            }
+            if (!tokenReady) {
+                delay(TOKEN_RETRY_DELAY_MS)
+                repository.ensureValidAuthToken(forceRefresh = true)
+                if (!repository.isUserAuthenticated(currentUserId) || _isSigningOut.value) {
+                    emit(UiState.Loading)
+                    return@flow
+                }
+            }
+            if (attempt > 0 || !defaultCategoriesChecked) {
+                val seedResult = repository.ensureDefaultCategoriesSeeded(currentUserId)
+                if (seedResult.isSuccess) {
+                    defaultCategoriesChecked = true
+                }
+                if (!repository.isUserAuthenticated(currentUserId) || _isSigningOut.value) {
+                    emit(UiState.Loading)
+                    return@flow
+                }
+            }
 
-    init {
-        viewModelScope.launch {
-            repository.ensureValidAuthToken(forceRefresh = false)
-            repository.ensureDefaultCategoriesSeeded(currentUserId)
+            val coreStream = combine(
+                repository.observeTransactions(currentUserId).wrapStreamOutcome("transactions"),
+                repository.observeCategories(currentUserId).wrapStreamOutcome("categories"),
+                repository.observeSavingsTargets(currentUserId).wrapStreamOutcome("savingsTargets")
+            ) { txState, catState, targetState ->
+                Triple(txState, catState, targetState)
+            }
+            val secondaryStream = combine(
+                repository.observeSavingsEntries(currentUserId).wrapStreamOutcome("savingsEntries"),
+                repository.observeDebtEntries(currentUserId).wrapStreamOutcome("debtEntries"),
+                repository.observeNotes(currentUserId).wrapStreamOutcome("notes")
+            ) { entryState, debtState, noteState ->
+                Triple(entryState, debtState, noteState)
+            }
+            val tasksStream = repository.observeTasks(currentUserId).wrapStreamOutcome("tasks")
+
+            val combinedStream = combine(coreStream, secondaryStream, tasksStream) { core, secondary, taskState ->
+                val (txState, catState, targetState) = core
+                val (entryState, debtState, noteState) = secondary
+                val failure = listOf(txState, catState, targetState, entryState, debtState, noteState, taskState)
+                    .filterIsInstance<StreamOutcome.Failure>()
+                    .firstOrNull()
+                if (failure != null) {
+                    if (!repository.isUserAuthenticated(currentUserId) || _isSigningOut.value) {
+                        UiState.Loading
+                    } else if (failure.isPermissionDenied) {
+                        throw TransientPermissionException(failure.streamName, failure.error)
+                    } else {
+                        UiState.Error("[${failure.streamName}] ${failure.error.message ?: "ડેટા લોડ કરવામાં ભૂલ આવી"}")
+                    }
+                } else if (
+                    txState is StreamOutcome.Ready &&
+                    catState is StreamOutcome.Ready &&
+                    targetState is StreamOutcome.Ready &&
+                    entryState is StreamOutcome.Ready &&
+                    debtState is StreamOutcome.Ready &&
+                    noteState is StreamOutcome.Ready &&
+                    taskState is StreamOutcome.Ready
+                ) {
+                    val transactions = txState.data
+                    val categories = catState.data
+                    val targets = targetState.data
+                    val entries = entryState.data
+                    val debts = debtState.data
+                    val notes = noteState.data
+                    val tasks = taskState.data
+                    reminderScheduler?.syncAllReminders(notes)
+                    reminderScheduler?.syncAllTaskReminders(tasks)
+                    UiState.Success(
+                        FinanceHomeState(
+                            transactions = transactions,
+                            categories = categories,
+                            savingsTargets = targets,
+                            savingsEntries = entries,
+                            debtEntries = debts,
+                            notes = notes,
+                            tasks = tasks,
+                            dashboard = buildDashboardSummary(transactions, entries, debts, notes, tasks)
+                        )
+                    )
+                } else {
+                    UiState.Loading
+                }
+            }
+            emitAll(combinedStream)
+        }.retryWhen { cause, retryAttempt ->
+            if (cause is TransientPermissionException &&
+                !_isSigningOut.value &&
+                repository.isUserAuthenticated(currentUserId) &&
+                retryAttempt < MAX_PERMISSION_RETRIES
+            ) {
+                Log.w(
+                    TAG,
+                    "Transient PERMISSION_DENIED on ${cause.streamName} (retry ${retryAttempt + 1}); refreshing ID token"
+                )
+                delay(if (retryAttempt == 0L) FIRST_PERMISSION_RETRY_MS else SECOND_PERMISSION_RETRY_MS)
+                if (_isSigningOut.value || !repository.isUserAuthenticated(currentUserId)) {
+                    return@retryWhen false
+                }
+                repository.ensureValidAuthToken(forceRefresh = true)
+                !_isSigningOut.value && repository.isUserAuthenticated(currentUserId)
+            } else {
+                false
+            }
+        }.catch { cause ->
+            if (cause is CancellationException) throw cause
+            if (_isSigningOut.value || !repository.isUserAuthenticated(currentUserId)) {
+                emit(UiState.Loading)
+            } else {
+                val rootError = (cause as? TransientPermissionException)?.originalError ?: cause
+                val streamLabel = (cause as? TransientPermissionException)?.streamName ?: "firestore"
+                Log.w(TAG, "Error observing $streamLabel", rootError)
+                emit(UiState.Error("[$streamLabel] ${rootError.message ?: "ડેટા લોડ કરવામાં ભૂલ આવી"}"))
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = UiState.Loading
+    )
+
+    fun prepareForSignOut() {
+        _isSigningOut.value = true
+    }
+
+    fun resumeSession() {
+        val wasSigningOut = _isSigningOut.value
+        _isSigningOut.value = false
+        if ((wasSigningOut || uiState.value is UiState.Error) && repository.isUserAuthenticated(currentUserId)) {
+            defaultCategoriesChecked = false
+            _retryTrigger.value += 1
         }
     }
 
     fun retry() {
+        _isSigningOut.value = false
+        defaultCategoriesChecked = false
         _retryTrigger.value += 1
     }
 
-    private fun <T> Flow<T>.wrapStreamError(streamName: String): Flow<UiState<T>> =
-        map<T, UiState<T>> { UiState.Success(it) }
+    private fun <T> Flow<T>.wrapStreamOutcome(streamName: String): Flow<StreamOutcome<T>> =
+        map<T, StreamOutcome<T>> { StreamOutcome.Ready(it) }
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing $streamName", rootError)
-                emit(UiState.Error("[$streamName] ${rootError.message ?: "ડેટા લોડ કરવામાં ભૂલ આવી"}"))
+                val isPermissionDenied = firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                if (!_isSigningOut.value && repository.isUserAuthenticated(currentUserId)) {
+                    Log.w(TAG, "Error observing $streamName (permissionDenied=$isPermissionDenied)", rootError)
+                }
+                emit(StreamOutcome.Failure(streamName, rootError, isPermissionDenied))
             }
 
     private fun buildDashboardSummary(
@@ -1318,5 +1412,9 @@ class FinanceViewModel(
     private companion object {
         const val TAG = "FinanceVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val MAX_PERMISSION_RETRIES = 2L
+        const val TOKEN_RETRY_DELAY_MS = 400L
+        const val FIRST_PERMISSION_RETRY_MS = 450L
+        const val SECOND_PERMISSION_RETRY_MS = 1100L
     }
 }
