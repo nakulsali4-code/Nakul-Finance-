@@ -116,7 +116,10 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
 import com.example.ui.screens.WelcomeSplashScreen
 import com.example.ui.theme.PersonalFinanceTheme
+import com.example.util.AppUpdateCheckState
+import com.example.util.AppUpdateHelper
 import com.example.util.CustomWallpaperBackground
+import com.example.util.RemoteApkInfo
 import com.example.util.WallpaperHelper
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
@@ -215,6 +218,16 @@ fun AppContent(
     var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
     var skippedSetupThisSession by rememberSaveable { mutableStateOf(false) }
     var wentToBackground by rememberSaveable { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<RemoteApkInfo?>(null) }
+    var dismissedUpdateMillis by rememberSaveable { mutableStateOf(0L) }
+
+    LaunchedEffect(Unit) {
+        val result = AppUpdateHelper.checkForUpdate(context)
+        if (result is AppUpdateCheckState.UpdateAvailable) {
+            availableUpdate = result.remote
+        }
+    }
+    val visibleUpdate = availableUpdate?.takeIf { it.updatedAtMillis != dismissedUpdateMillis }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, lockConfig.isLockEnabled) {
@@ -262,7 +275,8 @@ fun AppContent(
             onUnlocked = { isAppUnlocked = true },
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
-            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha
+            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
+            availableUpdate = visibleUpdate
         )
     } else if (!lockConfig.isLockEnabled && !lockConfig.setupSkipped && !skippedSetupThisSession) {
         AppLockSetupScreen(
@@ -278,7 +292,8 @@ fun AppContent(
             },
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
-            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha
+            wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
+            availableUpdate = visibleUpdate
         )
     } else {
         val user = currentUser
@@ -292,6 +307,14 @@ fun AppContent(
                     userEmail = user.email,
                     appLockManager = appLockManager,
                     lockConfig = lockConfig,
+                    availableUpdate = visibleUpdate,
+                    onInstallUpdate = {
+                        val url = visibleUpdate?.downloadUrl ?: AppUpdateHelper.LATEST_APK_URL
+                        AppUpdateHelper.openDownloadUrl(context, url)
+                    },
+                    onDismissUpdate = {
+                        dismissedUpdateMillis = visibleUpdate?.updatedAtMillis ?: 0L
+                    },
                     onLockNow = {
                         isAppUnlocked = false
                         splashTimerDone = false
@@ -311,6 +334,9 @@ fun FinanceAppShell(
     userEmail: String?,
     appLockManager: AppLockManager,
     lockConfig: AppLockConfig,
+    availableUpdate: RemoteApkInfo? = null,
+    onInstallUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     onLockNow: () -> Unit,
     openScreenRequest: String? = null,
     onConsumeOpenScreen: () -> Unit = {}
@@ -833,6 +859,9 @@ fun FinanceAppShell(
                                         isAppLockEnabled = lockConfig.isLockEnabled,
                                         hasWallpaper = lockConfig.hasWallpaper,
                                         onPickWallpaper = launchWallpaperPicker,
+                                        availableUpdate = availableUpdate,
+                                        onInstallUpdate = onInstallUpdate,
+                                        onDismissUpdate = onDismissUpdate,
                                         onOpenLockSettings = {
                                             showLockSettings = true
                                         },

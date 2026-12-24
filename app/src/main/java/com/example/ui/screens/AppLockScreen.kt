@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -97,6 +98,7 @@ import com.example.ui.components.AppUpdateDialog
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
 import com.example.util.CustomWallpaperBackground
+import com.example.util.RemoteApkInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -342,6 +344,7 @@ fun AppLockUnlockScreen(
     wallpaperPath: String = "",
     wallpaperVersion: Long = 0L,
     wallpaperDimAlpha: Float = 0.62f,
+    availableUpdate: RemoteApkInfo? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -637,24 +640,51 @@ fun AppLockUnlockScreen(
                 }
             }
 
-            TextButton(
-                onClick = { showUpdateDialog = true },
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("lock_unlock_update_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.update_check_button),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            if (availableUpdate != null) {
+                Button(
+                    onClick = { showUpdateDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = financeColors.income,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("lock_unlock_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDownload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "નવું અપડેટ ઉપલબ્ધ! અપડેટ કરો",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                TextButton(
+                    onClick = { showUpdateDialog = true },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("lock_unlock_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.update_check_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
@@ -702,6 +732,7 @@ fun AppLockSetupScreen(
     wallpaperPath: String = "",
     wallpaperVersion: Long = 0L,
     wallpaperDimAlpha: Float = 0.62f,
+    availableUpdate: RemoteApkInfo? = null,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -912,26 +943,53 @@ fun AppLockSetupScreen(
                 }
             }
 
-            OutlinedButton(
-                onClick = { showUpdateDialog = true },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("lock_setup_update_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = stringResource(R.string.update_title),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.update_check_button),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            if (availableUpdate != null) {
+                Button(
+                    onClick = { showUpdateDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = financeColors.income,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("lock_setup_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDownload,
+                        contentDescription = stringResource(R.string.update_title),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "નવું અપડેટ ઉપલબ્ધ! અપડેટ કરો",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { showUpdateDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("lock_setup_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = stringResource(R.string.update_title),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.update_check_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

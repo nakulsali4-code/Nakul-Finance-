@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Payments
@@ -74,6 +76,7 @@ import com.example.ui.components.TransactionRowCard
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
 import com.example.util.IndianCurrencyFormatter
+import com.example.util.RemoteApkInfo
 import com.example.viewmodel.FinanceHomeState
 
 @Composable
@@ -96,6 +99,9 @@ fun DashboardScreen(
     isAppLockEnabled: Boolean,
     hasWallpaper: Boolean = false,
     onPickWallpaper: () -> Unit = {},
+    availableUpdate: RemoteApkInfo? = null,
+    onInstallUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     onOpenLockSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
@@ -118,6 +124,110 @@ fun DashboardScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (availableUpdate != null) {
+                item(key = "auto_update_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        financeColors.heroStart,
+                                        financeColors.heroMid,
+                                        financeColors.heroEnd
+                                    )
+                                )
+                            )
+                            .testTag("dashboard_auto_update_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.2f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDownload,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.update_available_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append("નવા ફેરફારો તૈયાર છે")
+                                            if (availableUpdate.sizeMb.isNotBlank()) {
+                                                append(" (${availableUpdate.sizeMb})")
+                                            }
+                                            append(" • ")
+                                            append(availableUpdate.updatedAtFormatted)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismissUpdate,
+                                    modifier = Modifier.testTag("dashboard_dismiss_update_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.action_cancel),
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = onInstallUpdate,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("dashboard_auto_update_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CloudDownload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "હમણાં ઓટો અપડેટ કરો",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Top Greeting Header
             item {
                 Column(
