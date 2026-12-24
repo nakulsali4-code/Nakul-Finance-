@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Security
@@ -54,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.auth.BiometricHelper
 import com.example.data.AppLockManager
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
@@ -99,9 +103,11 @@ fun WelcomeSplashScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val financeColors = LocalFinanceColors.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val heroStart = financeColors.heroStart
+    val heroMid = financeColors.heroMid
+    val heroEnd = financeColors.heroEnd
 
     val badgeScale = remember { Animatable(0.65f) }
     var contentVisible by remember { mutableStateOf(false) }
@@ -117,8 +123,8 @@ fun WelcomeSplashScreen(
         label = "ring_scale"
     )
     val glowAlpha by pulseTransition.animateFloat(
-        initialValue = 0.16f,
-        targetValue = 0.30f,
+        initialValue = 0.20f,
+        targetValue = 0.36f,
         animationSpec = infiniteRepeatable(
             animation = tween(1300, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -143,11 +149,12 @@ fun WelcomeSplashScreen(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.16f),
+                        heroStart.copy(alpha = 0.22f),
                         MaterialTheme.colorScheme.background,
-                        secondaryColor.copy(alpha = 0.10f)
+                        heroMid.copy(alpha = 0.16f),
+                        heroEnd.copy(alpha = 0.20f)
                     )
                 )
             )
@@ -155,19 +162,31 @@ fun WelcomeSplashScreen(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            primaryColor.copy(alpha = glowAlpha),
+                            heroStart.copy(alpha = glowAlpha),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.40f),
-                        radius = size.minDimension * 0.62f
+                        center = Offset(size.width * 0.25f, size.height * 0.28f),
+                        radius = size.minDimension * 0.65f
                     ),
-                    radius = size.minDimension * 0.62f,
-                    center = Offset(size.width * 0.5f, size.height * 0.40f)
+                    radius = size.minDimension * 0.65f,
+                    center = Offset(size.width * 0.25f, size.height * 0.28f)
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            tertiaryColor.copy(alpha = 0.14f),
+                            heroEnd.copy(alpha = glowAlpha),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.80f, size.height * 0.72f),
+                        radius = size.minDimension * 0.60f
+                    ),
+                    radius = size.minDimension * 0.60f,
+                    center = Offset(size.width * 0.80f, size.height * 0.72f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            financeColors.debtAmber.copy(alpha = 0.18f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.85f, size.height * 0.18f),
@@ -200,26 +219,33 @@ fun WelcomeSplashScreen(
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().scale(ringScale)) {
                     drawCircle(
-                        color = primaryColor.copy(alpha = 0.18f),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                heroStart.copy(alpha = 0.28f),
+                                heroEnd.copy(alpha = 0.28f)
+                            )
+                        ),
                         radius = size.minDimension / 2f
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = primaryColor,
-                    shadowElevation = 10.dp,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(98.dp)
                         .scale(badgeScale.value)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
-                            contentDescription = stringResource(R.string.app_title_gu),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(46.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(heroStart, heroMid, heroEnd)
+                            )
                         )
-                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AccountBalanceWallet,
+                        contentDescription = stringResource(R.string.app_title_gu),
+                        tint = Color.White,
+                        modifier = Modifier.size(46.dp)
+                    )
                 }
             }
 
@@ -232,7 +258,7 @@ fun WelcomeSplashScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        color = tertiaryColor.copy(alpha = 0.18f),
+                        color = financeColors.debtAmberContainer,
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Row(
@@ -243,7 +269,7 @@ fun WelcomeSplashScreen(
                             Icon(
                                 imageVector = Icons.Filled.Security,
                                 contentDescription = null,
-                                tint = tertiaryColor,
+                                tint = financeColors.debtAmber,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
@@ -296,15 +322,18 @@ fun WelcomeSplashScreen(
 fun AppLockUnlockScreen(
     greetingName: String,
     isSignedIn: Boolean,
+    biometricEnabled: Boolean = true,
     onVerifyPassword: suspend (String) -> Boolean,
     onForgotPasswordReset: suspend () -> Unit,
     onUnlocked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val financeColors = LocalFinanceColors.current
     val primaryColor = MaterialTheme.colorScheme.primary
+    val canUseBiometric = remember(context) { BiometricHelper.canAuthenticate(context) }
 
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -313,6 +342,32 @@ fun AppLockUnlockScreen(
     var failedAttempts by remember { mutableIntStateOf(0) }
     var cooldownSeconds by remember { mutableIntStateOf(0) }
     var showForgotDialog by remember { mutableStateOf(false) }
+
+    fun triggerBiometric() {
+        val activity = BiometricHelper.findFragmentActivity(context) ?: return
+        BiometricHelper.promptBiometric(
+            activity = activity,
+            title = "${context.getString(R.string.lock_welcome_prefix)} $greetingName",
+            subtitle = "ફિંગરપ્રિન્ટ અથવા ફેસ લોક વડે ઍપ ખોલો",
+            negativeButtonText = "પાસવર્ડ વાપરો",
+            onSuccess = {
+                errorMessage = null
+                onUnlocked()
+            },
+            onError = { msg, cancelled ->
+                if (!cancelled && msg.isNotBlank()) {
+                    errorMessage = msg
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(biometricEnabled, canUseBiometric) {
+        if (biometricEnabled && canUseBiometric) {
+            delay(250L)
+            triggerBiometric()
+        }
+    }
 
     LaunchedEffect(cooldownSeconds) {
         if (cooldownSeconds > 0) {
@@ -483,6 +538,29 @@ fun AppLockUnlockScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+
+                    if (biometricEnabled && canUseBiometric) {
+                        OutlinedButton(
+                            onClick = { triggerBiometric() },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("lock_biometric_unlock_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = "ફિંગરપ્રિન્ટ / ફેસ લોક",
+                                tint = financeColors.heroStart,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "ફિંગરપ્રિન્ટ / ફેસ લોક વડે ખોલો",
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                     }
@@ -787,17 +865,17 @@ private fun LockScreenBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val financeColors = LocalFinanceColors.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.14f),
+                        financeColors.heroStart.copy(alpha = 0.18f),
                         MaterialTheme.colorScheme.background,
-                        secondaryColor.copy(alpha = 0.08f)
+                        financeColors.heroMid.copy(alpha = 0.12f),
+                        financeColors.heroEnd.copy(alpha = 0.16f)
                     )
                 )
             )

@@ -2,7 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -130,7 +130,7 @@ enum class FinanceTab(
     CATEGORIES(R.string.nav_categories, Icons.Filled.Category, Icons.Outlined.Category)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val pendingOpenScreen = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -148,7 +148,10 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
             }
-            PersonalFinanceTheme(darkTheme = useDarkTheme) {
+            PersonalFinanceTheme(
+                darkTheme = useDarkTheme,
+                colorPalette = lockConfig.colorPalette
+            ) {
                 AppContent(
                     appLockManager = appLockManager,
                     lockConfig = lockConfig,
@@ -235,6 +238,7 @@ fun AppContent(
         AppLockUnlockScreen(
             greetingName = lockConfig.greetingName,
             isSignedIn = currentUser != null,
+            biometricEnabled = lockConfig.biometricEnabled,
             onVerifyPassword = { attempt -> appLockManager.verifyPassword(attempt) },
             onForgotPasswordReset = {
                 appLockManager.disablePassword()
@@ -603,7 +607,9 @@ fun FinanceAppShell(
                                         showSettingsScreen = false
                                         onLockNow()
                                     },
+                                    onBiometricToggled = { enabled -> appLockManager.updateBiometricEnabled(enabled) },
                                     onThemeModeChanged = { mode -> appLockManager.updateThemeMode(mode) },
+                                    onColorPaletteChanged = { palette -> appLockManager.updateColorPalette(palette) },
                                     onNotificationsToggled = { enabled ->
                                         appLockManager.updateNotificationsEnabled(enabled)
                                         viewModel.setGlobalRemindersEnabled(enabled)
@@ -980,6 +986,7 @@ fun FinanceAppShell(
                                     onSetOrChangePassword = { pwd -> appLockManager.setPassword(pwd) },
                                     onDisablePassword = { appLockManager.disablePassword() },
                                     onUpdateGreetingName = { name -> appLockManager.updateGreetingName(name) },
+                                    onUpdateBiometricEnabled = { enabled -> appLockManager.updateBiometricEnabled(enabled) },
                                     onLockNow = onLockNow
                                 )
                             }

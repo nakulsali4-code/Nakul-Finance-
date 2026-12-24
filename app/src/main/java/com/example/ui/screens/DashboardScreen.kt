@@ -184,9 +184,14 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
+                        Button(
                             onClick = { onOpenDebts(null) },
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = financeColors.debtAmberContainer,
+                                contentColor = financeColors.debtAmber
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -205,9 +210,22 @@ fun DashboardScreen(
                                 maxLines = 1
                             )
                         }
-                        OutlinedButton(
+                        Button(
                             onClick = onOpenLockSettings,
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isAppLockEnabled) {
+                                    financeColors.incomeContainer
+                                } else {
+                                    financeColors.accentPurpleContainer
+                                },
+                                contentColor = if (isAppLockEnabled) {
+                                    financeColors.income
+                                } else {
+                                    financeColors.accentPurple
+                                }
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -216,7 +234,6 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = if (isAppLockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
                                 contentDescription = null,
-                                tint = if (isAppLockEnabled) financeColors.income else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(5.dp))
@@ -227,9 +244,14 @@ fun DashboardScreen(
                                 maxLines = 1
                             )
                         }
-                        OutlinedButton(
+                        Button(
                             onClick = onOpenSettings,
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = financeColors.creditBlueContainer,
+                                contentColor = financeColors.creditBlue
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -238,7 +260,6 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Filled.Settings,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(5.dp))
@@ -253,11 +274,11 @@ fun DashboardScreen(
                 }
             }
 
-            // Hero Current Balance Card (Pink Accent as requested)
+            // Hero Current Balance Card (Vibrant Multi-Color Gradient)
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
@@ -266,8 +287,9 @@ fun DashboardScreen(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        financeColors.balancePink,
-                                        financeColors.balancePink.copy(alpha = 0.82f)
+                                        financeColors.heroStart,
+                                        financeColors.heroMid,
+                                        financeColors.heroEnd
                                     )
                                 )
                             )
@@ -287,7 +309,7 @@ fun DashboardScreen(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.22f)),
+                                            .background(Color.White.copy(alpha = 0.24f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -300,11 +322,11 @@ fun DashboardScreen(
                                     Text(
                                         text = stringResource(R.string.dashboard_current_balance),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White.copy(alpha = 0.94f)
+                                        color = Color.White.copy(alpha = 0.96f)
                                     )
                                 }
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.2f),
+                                    color = Color.White.copy(alpha = 0.22f),
                                     shape = RoundedCornerShape(20.dp)
                                 ) {
                                     Text(
@@ -378,7 +400,7 @@ fun DashboardScreen(
                 }
             }
 
-            // Quick Action Buttons Row: Tasks & Notes
+            // Quick Action Buttons Row: Tasks & Notes (Vibrant distinct colors)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -388,9 +410,10 @@ fun DashboardScreen(
                         onClick = onOpenTasks,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = financeColors.accentPurpleContainer,
+                            contentColor = financeColors.accentPurple
                         ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -412,9 +435,14 @@ fun DashboardScreen(
                         )
                     }
 
-                    OutlinedButton(
+                    Button(
                         onClick = onOpenNotes,
                         shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = financeColors.savingsTealContainer,
+                            contentColor = financeColors.savingsTeal
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)

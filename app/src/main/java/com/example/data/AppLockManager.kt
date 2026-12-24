@@ -33,12 +33,26 @@ enum class AppThemeMode(val labelGu: String) {
     }
 }
 
+enum class AppColorPalette(val labelGu: String) {
+    VIBRANT("રંગબેરંગી"),
+    OCEAN("શાહી વાદળી"),
+    SUNSET("સૂર્યાસ્ત"),
+    EMERALD("પન્ના લીલો");
+
+    companion object {
+        fun fromRaw(raw: String?): AppColorPalette =
+            entries.firstOrNull { it.name == raw } ?: VIBRANT
+    }
+}
+
 data class AppLockConfig(
     val isLockEnabled: Boolean = false,
     val hasPassword: Boolean = false,
+    val biometricEnabled: Boolean = true,
     val setupSkipped: Boolean = false,
     val greetingName: String = DEFAULT_GREETING_NAME,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val colorPalette: AppColorPalette = AppColorPalette.VIBRANT,
     val notificationsEnabled: Boolean = true,
     val isLoaded: Boolean = false
 ) {
@@ -53,9 +67,11 @@ class AppLockManager(private val context: Context) {
         val PASSWORD_HASH = stringPreferencesKey("password_hash")
         val PASSWORD_SALT = stringPreferencesKey("password_salt")
         val LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
+        val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val SETUP_SKIPPED = booleanPreferencesKey("setup_skipped")
         val GREETING_NAME = stringPreferencesKey("greeting_name")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
     }
 
@@ -67,9 +83,11 @@ class AppLockManager(private val context: Context) {
         AppLockConfig(
             isLockEnabled = hasPassword && (prefs[Keys.LOCK_ENABLED] ?: false),
             hasPassword = hasPassword,
+            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
             setupSkipped = prefs[Keys.SETUP_SKIPPED] ?: false,
             greetingName = rawName.ifBlank { AppLockConfig.DEFAULT_GREETING_NAME },
             themeMode = AppThemeMode.fromRaw(prefs[Keys.THEME_MODE]),
+            colorPalette = AppColorPalette.fromRaw(prefs[Keys.COLOR_PALETTE]),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             isLoaded = true
         )
@@ -143,6 +161,18 @@ class AppLockManager(private val context: Context) {
     suspend fun updateNotificationsEnabled(enabled: Boolean) {
         context.appLockDataStore.edit { prefs ->
             prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateBiometricEnabled(enabled: Boolean) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.BIOMETRIC_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateColorPalette(palette: AppColorPalette) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.COLOR_PALETTE] = palette.name
         }
     }
 

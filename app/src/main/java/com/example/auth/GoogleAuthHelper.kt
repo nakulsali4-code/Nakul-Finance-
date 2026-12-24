@@ -1,8 +1,12 @@
 package com.example.auth
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -72,12 +76,37 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1(context: Context): String? {
+    return try {
+        val pm = context.packageManager
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo ?: return null
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            info.signatures
+        } ?: return null
+        val certBytes = signatures.firstOrNull()?.toByteArray() ?: return null
+        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+        null
+    }
+}
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -160,12 +189,37 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            val userCancelled = msg.isBlank() ||
+                msg.contains("cancelled by the user", ignoreCase = true) ||
+                msg.contains("canceled by user", ignoreCase = true) ||
+                msg.contains("user canceled", ignoreCase = true)
+            if (userCancelled) {
+                onAuthCancelled()
+            } else {
+                onAuthError(
+                    "Google Sign-In અટકી ગયું ($msg). નીચેનો SHA-1 નંબર Firebase Console માં ઉમેરેલો છે કે નહીં તે ચકાસો."
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "સાઇન ઇન નિષ્ફળ ગયું. ફરી પ્રયાસ કરો.")
+            val rawMsg = e.localizedMessage.orEmpty()
+            val errorLabel = "${e.javaClass.simpleName}: $rawMsg".trim().trimEnd(':')
+            val needsSha1Hint = rawMsg.contains("28444") ||
+                rawMsg.contains("10:") ||
+                rawMsg.contains("developer", ignoreCase = true) ||
+                rawMsg.contains("reauth", ignoreCase = true) ||
+                rawMsg.contains("NoCredential", ignoreCase = true) ||
+                e.javaClass.simpleName.contains("NoCredential") ||
+                e.javaClass.simpleName.contains("GetCredential")
+            val message = if (needsSha1Hint) {
+                "Google Sign-In નિષ્ફળ ગયું ($errorLabel). નીચેનો SHA-1 નંબર Firebase Console માં Add fingerprint કરીને Save કરો, પછી ફરી પ્રયાસ કરો."
+            } else {
+                "સાઇન ઇન નિષ્ફળ ગયું: $errorLabel"
+            }
+            onAuthError(message)
         }
     }
 }
@@ -199,15 +253,12 @@ fun AuthScreen(
     val financeColors = LocalFinanceColors.current
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showSha1Hint by remember { mutableStateOf(false) }
+    var sha1Copied by remember { mutableStateOf(false) }
+    val appSha1 = remember(context) { getAppSigningSha1(context) }
 
     LaunchedEffect(Unit) {
-        isLoading = true
-        val signedIn = attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager
-        )
-        isLoading = false
-        if (signedIn) {
+        if (Firebase.auth.currentUser != null) {
             onAuthSuccess()
         }
     }
@@ -307,18 +358,56 @@ fun AuthScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = errorMessage ?: "",
-                        color = financeColors.expense,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = errorMessage ?: "",
+                            color = financeColors.expense,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (showSha1Hint && !appSha1.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "APK SHA-1: $appSha1",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("SHA-1", appSha1))
+                                            sha1Copied = true
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("auth_copy_sha1_btn")
+                                    ) {
+                                        Text(if (sha1Copied) "SHA-1 Copy થઈ ગયો!" else "SHA-1 Copy કરો")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             Button(
                 onClick = {
                     errorMessage = null
+                    showSha1Hint = false
+                    sha1Copied = false
                     isLoading = true
                     onGoogleSignInClicked(
                         context = context,
@@ -330,6 +419,7 @@ fun AuthScreen(
                         onAuthError = { msg ->
                             isLoading = false
                             errorMessage = msg
+                            showSha1Hint = msg.contains("SHA-1")
                         },
                         scope = scope,
                         onAuthCancelled = {

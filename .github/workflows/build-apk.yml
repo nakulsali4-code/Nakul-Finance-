@@ -43,12 +43,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache debug keystore for stable SHA-1
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: stable-debug-keystore-v1
+
       - name: Restore or generate debug keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -f debug.keystore ]; then
-            echo "Using existing debug.keystore"
+            echo "Using existing/cached debug.keystore"
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
             echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
