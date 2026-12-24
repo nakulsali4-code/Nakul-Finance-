@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -81,6 +82,7 @@ import com.example.data.AppColorPalette
 import com.example.data.AppLockConfig
 import com.example.data.AppThemeMode
 import com.example.data.GoogleSheetSyncConfig
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.theme.BalancePink
 import com.example.ui.theme.CoralTertiary
 import com.example.ui.theme.EmeraldPrimary
@@ -89,6 +91,7 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.OceanPrimary
 import com.example.ui.theme.SavingsTeal
 import com.example.ui.theme.SunsetPrimary
+import com.example.util.AppUpdateHelper
 import kotlinx.coroutines.launch
 
 @Composable
@@ -116,6 +119,10 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val financeColors = LocalFinanceColors.current
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val installedTimeLabel = remember(context) {
+        AppUpdateHelper.formatLocalTime(AppUpdateHelper.getInstalledUpdateTimeMillis(context))
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -609,6 +616,62 @@ fun SettingsScreen(
                 }
             }
 
+            // App Update Section
+            item {
+                SettingsSectionHeader(
+                    title = stringResource(R.string.settings_update_section),
+                    icon = Icons.Filled.SystemUpdate
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    onClick = { showUpdateDialog = true },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_check_update_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsIconBadge(
+                                icon = Icons.Filled.SystemUpdate,
+                                tint = financeColors.heroStart
+                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.update_check_button),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "હાલનું વર્ઝન v${BuildConfig.VERSION_NAME} • $installedTimeLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             // Account Section
             item {
                 SettingsSectionHeader(
@@ -684,6 +747,10 @@ fun SettingsScreen(
 
             item { Spacer(Modifier.height(16.dp)) }
         }
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 
     if (showSignOutConfirm) {

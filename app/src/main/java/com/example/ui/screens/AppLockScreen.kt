@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.auth.BiometricHelper
 import com.example.data.AppLockManager
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
 import kotlinx.coroutines.delay
@@ -342,6 +344,7 @@ fun AppLockUnlockScreen(
     var failedAttempts by remember { mutableIntStateOf(0) }
     var cooldownSeconds by remember { mutableIntStateOf(0) }
     var showForgotDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     fun triggerBiometric() {
         val activity = BiometricHelper.findFragmentActivity(context) ?: return
@@ -614,7 +617,31 @@ fun AppLockUnlockScreen(
                     )
                 }
             }
+
+            TextButton(
+                onClick = { showUpdateDialog = true },
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("lock_unlock_update_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.update_check_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 
     if (showForgotDialog) {
@@ -665,6 +692,7 @@ fun AppLockSetupScreen(
     var showPasswords by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
 
     fun submitSetup() {
         if (isSaving) return
@@ -856,7 +884,33 @@ fun AppLockSetupScreen(
                     }
                 }
             }
+
+            OutlinedButton(
+                onClick = { showUpdateDialog = true },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("lock_setup_update_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SystemUpdate,
+                    contentDescription = stringResource(R.string.update_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.update_check_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
+    }
+
+    if (showUpdateDialog) {
+        AppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 }
 
