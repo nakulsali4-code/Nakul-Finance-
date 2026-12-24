@@ -1,12 +1,16 @@
 package com.example.util
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,71 +26,207 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
 object WallpaperHelper {
     private const val TAG = "WallpaperHelper"
     private const val FILE_NAME = "custom_wallpaper.jpg"
+    private const val TEMP_SOURCE_NAME = "temp_wallpaper_source"
+    private const val TEMP_OUTPUT_NAME = "custom_wallpaper.tmp"
     private const val MAX_DIMENSION_PX = 1280
     private const val JPEG_QUALITY = 86
 
     suspend fun saveWallpaperFromUri(context: Context, uri: Uri): Result<Pair<String, Long>> =
         withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val appContext = context.applicationContext
+            val tempSource = File(appContext.cacheDir, TEMP_SOURCE_NAME)
+            val tempOutput = File(appContext.cacheDir, TEMP_OUTPUT_NAME)
             try {
-                val appContext = context.applicationContext
-                val boundsOpts = BitmapFactory.Options().apply {
-                    inJustDecodeBounds = true
+                val copied = copyUriToTempFile(resolver, uri, tempSource)
+
+                val decodedBitmap: Bitmap = when {
+                    copied && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                        try {
+                            decodeWithImageDecoderFile(tempSource)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "ImageDecoder from temp file failed, trying BitmapFactory", e)
+                            decodeWithBitmapFactoryFile(tempSource)
+                        }
+                    }
+
+                    copied -> {
+                        decodeWithBitmapFactoryFile(tempSource)
+                    }
+
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                        decodeWithImageDecoderUri(resolver, uri)
+                    }
+
+                    else -> {
+                        throw IllegalStateException("ફોટો ખોલી શકાયો નહીં.")
+                    }
+                } ?: throw IllegalStateException("ફોટો વાંચી શકાયો નહીં.")
+
+                val finalBitmap = scaleDownIfNeeded(decodedBitmap, MAX_DIMENSION_PX)
+
+                FileOutputStream(tempOutput).use { out ->
+                    val compressed = finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                    out.flush()
+                    if (!compressed) {
+                        throw IllegalStateException("ફોટો સેવ થઈ શક્યો નહીં.")
+                    }
                 }
-                appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, boundsOpts)
-                } ?: return@withContext Result.failure(IllegalStateException("ફોટો ખોલી શકાયો નહીં."))
 
-                if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
-                    return@withContext Result.failure(IllegalStateException("અમાન્ય ફોટો ફાઇલ."))
+                if (finalBitmap !== decodedBitmap) finalBitmap.recycle()
+                decodedBitmap.recycle()
+
+                if (!tempOutput.exists() || tempOutput.length() <= 0L) {
+                    throw IllegalStateException("ફોટો સેવ થઈ શક્યો નહીં.")
                 }
-
-                val sampleSize = calculateInSampleSize(
-                    width = boundsOpts.outWidth,
-                    height = boundsOpts.outHeight,
-                    maxDim = MAX_DIMENSION_PX
-                )
-
-                val decodeOpts = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                }
-                val rawBitmap = appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, decodeOpts)
-                } ?: return@withContext Result.failure(IllegalStateException("ફોટો વાંચી શકાયો નહીં."))
-
-                val orientation = try {
-                    appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                        ExifInterface(stream).getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL
-                        )
-                    } ?: ExifInterface.ORIENTATION_NORMAL
-                } catch (_: Exception) {
-                    ExifInterface.ORIENTATION_NORMAL
-                }
-
-                val oriented = rotateIfNeeded(rawBitmap, orientation)
-                val finalBitmap = scaleDownIfNeeded(oriented, MAX_DIMENSION_PX)
 
                 val targetFile = File(appContext.filesDir, FILE_NAME)
-                FileOutputStream(targetFile).use { out ->
-                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                    out.flush()
+                FileInputStream(tempOutput).use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                    }
                 }
-                if (finalBitmap !== rawBitmap) finalBitmap.recycle()
-                if (oriented !== rawBitmap && oriented !== finalBitmap) oriented.recycle()
-                rawBitmap.recycle()
 
                 Result.success(targetFile.absolutePath to System.currentTimeMillis())
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to save custom wallpaper", e)
-                Result.failure(e)
+                Log.w(TAG, "Failed to save custom wallpaper for uri=$uri", e)
+                val friendly = when (e) {
+                    is SecurityException -> "આ ફોટો વાંચવાની પરવાનગી મળી નથી. ફાઇલ/ગેલેરીમાંથી ફરીથી પસંદ કરો."
+                    else -> e.message?.takeIf { it.isNotBlank() } ?: "ફોટો ખોલી શકાયો નહીં."
+                }
+                Result.failure(IllegalStateException(friendly, e))
+            } catch (oom: OutOfMemoryError) {
+                Log.w(TAG, "Out of memory decoding wallpaper", oom)
+                Result.failure(IllegalStateException("ફોટો બહુ મોટો છે. બીજો ફોટો પસંદ કરો."))
+            } finally {
+                runCatching { if (tempSource.exists()) tempSource.delete() }
+                runCatching { if (tempOutput.exists()) tempOutput.delete() }
             }
         }
+
+    private fun copyUriToTempFile(
+        resolver: ContentResolver,
+        uri: Uri,
+        tempFile: File
+    ): Boolean {
+        runCatching { if (tempFile.exists()) tempFile.delete() }
+
+        // 1. Standard openInputStream
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) return true
+        } catch (e: Exception) {
+            Log.w(TAG, "openInputStream failed for uri=$uri", e)
+        }
+
+        // 2. Fallback: openAssetFileDescriptor (works on OEM / cloud gallery URIs)
+        try {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.createInputStream().use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                    }
+                }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) return true
+        } catch (e: Exception) {
+            Log.w(TAG, "openAssetFileDescriptor failed for uri=$uri", e)
+        }
+
+        // 3. Fallback: openFileDescriptor
+        try {
+            resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        input.copyTo(output)
+                        output.flush()
+                    }
+                }
+            }
+            if (tempFile.exists() && tempFile.length() > 0L) return true
+        } catch (e: Exception) {
+            Log.w(TAG, "openFileDescriptor failed for uri=$uri", e)
+        }
+
+        return false
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeWithImageDecoderFile(file: File): Bitmap {
+        val source = ImageDecoder.createSource(file)
+        return decodeImageSource(source)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeWithImageDecoderUri(resolver: ContentResolver, uri: Uri): Bitmap {
+        val source = ImageDecoder.createSource(resolver, uri)
+        return decodeImageSource(source)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun decodeImageSource(source: ImageDecoder.Source): Bitmap {
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            val width = info.size.width
+            val height = info.size.height
+            val maxSide = maxOf(width, height)
+            if (maxSide > MAX_DIMENSION_PX && width > 0 && height > 0) {
+                val ratio = MAX_DIMENSION_PX.toFloat() / maxSide.toFloat()
+                val targetW = (width * ratio).toInt().coerceAtLeast(1)
+                val targetH = (height * ratio).toInt().coerceAtLeast(1)
+                decoder.setTargetSize(targetW, targetH)
+            }
+        }
+    }
+
+    private fun decodeWithBitmapFactoryFile(file: File): Bitmap {
+        val boundsOpts = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+            throw IllegalStateException("અમાન્ય ફોટો ફાઇલ.")
+        }
+
+        val sampleSize = calculateInSampleSize(
+            width = boundsOpts.outWidth,
+            height = boundsOpts.outHeight,
+            maxDim = MAX_DIMENSION_PX
+        )
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val rawBitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            ?: throw IllegalStateException("ફોટો વાંચી શકાયો નહીં.")
+
+        val orientation = try {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
+        val oriented = rotateIfNeeded(rawBitmap, orientation)
+        if (oriented !== rawBitmap) rawBitmap.recycle()
+        return oriented
+    }
 
     suspend fun deleteWallpaper(context: Context, path: String) = withContext(Dispatchers.IO) {
         try {
@@ -106,9 +246,15 @@ object WallpaperHelper {
         try {
             val file = File(path)
             if (!file.exists() || !file.canRead()) return@withContext null
-            BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load wallpaper", e)
+            null
+        } catch (oom: OutOfMemoryError) {
+            Log.w(TAG, "Out of memory loading wallpaper", oom)
             null
         }
     }

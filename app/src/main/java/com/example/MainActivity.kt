@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
@@ -50,6 +51,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -218,6 +220,7 @@ fun AppContent(
     var isAppUnlocked by rememberSaveable { mutableStateOf(false) }
     var skippedSetupThisSession by rememberSaveable { mutableStateOf(false) }
     var wentToBackground by rememberSaveable { mutableStateOf(false) }
+    var isPickingWallpaper by rememberSaveable { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<RemoteApkInfo?>(null) }
     var dismissedUpdateMillis by rememberSaveable { mutableStateOf(0L) }
 
@@ -235,12 +238,15 @@ fun AppContent(
             val changingConfig = context.findActivity()?.isChangingConfigurations == true
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    if (!changingConfig && lockConfig.isLockEnabled) {
+                    if (!changingConfig && lockConfig.isLockEnabled && !isPickingWallpaper) {
                         wentToBackground = true
                     }
                 }
                 Lifecycle.Event.ON_START -> {
-                    if (wentToBackground && lockConfig.isLockEnabled) {
+                    if (isPickingWallpaper) {
+                        isPickingWallpaper = false
+                        wentToBackground = false
+                    } else if (wentToBackground && lockConfig.isLockEnabled) {
                         wentToBackground = false
                         isAppUnlocked = false
                         splashTimerDone = false
@@ -323,6 +329,8 @@ fun AppContent(
                         isAppUnlocked = false
                         splashTimerDone = false
                     },
+                    onWallpaperPickerStarted = { isPickingWallpaper = true },
+                    onWallpaperPickerFinished = { isPickingWallpaper = false },
                     openScreenRequest = openScreenRequest,
                     onConsumeOpenScreen = onConsumeOpenScreen
                 )
@@ -342,6 +350,8 @@ fun FinanceAppShell(
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
     onLockNow: () -> Unit,
+    onWallpaperPickerStarted: () -> Unit = {},
+    onWallpaperPickerFinished: () -> Unit = {},
     openScreenRequest: String? = null,
     onConsumeOpenScreen: () -> Unit = {}
 ) {
@@ -446,28 +456,86 @@ fun FinanceAppShell(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    var wallpaperErrorMessage by remember { mutableStateOf<String?>(null) }
+
+    val handleSelectedWallpaperUri: (android.net.Uri?, Boolean) -> Unit = { uri, allowFallbackDialog ->
+        onWallpaperPickerFinished()
         if (uri != null) {
+            val activityContext = context.findActivity() ?: context
             scope.launch {
-                val res = WallpaperHelper.saveWallpaperFromUri(context, uri)
+                val res = WallpaperHelper.saveWallpaperFromUri(activityContext, uri)
                 res.onSuccess { (path, version) ->
                     appLockManager.updateWallpaper(path, version)
                     snackbarHostState.showSnackbar("તમારો ફોટો વોલપેપર સેટ થઈ ગયો!")
                 }.onFailure { err ->
-                    Toast.makeText(
-                        context,
-                        err.localizedMessage ?: "ફોટો સેટ કરવામાં ભૂલ આવી",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val message = err.localizedMessage ?: "ફોટો ખોલી શકાયો નહીં."
+                    if (allowFallbackDialog) {
+                        wallpaperErrorMessage = message
+                    } else {
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
     }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        handleSelectedWallpaperUri(uri, true)
+    }
+    val wallpaperDocumentFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        handleSelectedWallpaperUri(uri, false)
+    }
     val launchWallpaperPicker: () -> Unit = {
-        wallpaperPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        onWallpaperPickerStarted()
+        try {
+            wallpaperPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: Exception) {
+            try {
+                wallpaperDocumentFallbackLauncher.launch(arrayOf("image/*"))
+            } catch (_: Exception) {
+                onWallpaperPickerFinished()
+                Toast.makeText(context, "ફોટો પિકર ખોલી શકાયું નહીં.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    wallpaperErrorMessage?.let { errText ->
+        AlertDialog(
+            onDismissRequest = { wallpaperErrorMessage = null },
+            title = { Text("ફોટો ખોલી શકાયો નહીં") },
+            text = {
+                Text(
+                    "$errText\n\nકૃપા કરીને નીચેના બટનથી ફોનની ગેલેરી અથવા ફાઇલ મેનેજરમાંથી ફોટો પસંદ કરો."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        wallpaperErrorMessage = null
+                        onWallpaperPickerStarted()
+                        try {
+                            wallpaperDocumentFallbackLauncher.launch(arrayOf("image/*"))
+                        } catch (_: Exception) {
+                            onWallpaperPickerFinished()
+                            Toast.makeText(context, "ફાઇલ મેનેજર ખોલી શકાયું નહીં.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.testTag("wallpaper_fallback_open_doc_btn")
+                ) {
+                    Text("ગેલેરી / ફાઇલમાંથી લો")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { wallpaperErrorMessage = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
     LaunchedEffect(viewModel) {
