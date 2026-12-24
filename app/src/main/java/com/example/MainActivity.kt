@@ -253,6 +253,11 @@ fun AppContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val triggerUpdate: () -> Unit = {
+        val url = visibleUpdate?.downloadUrl ?: AppUpdateHelper.LATEST_APK_URL
+        AppUpdateHelper.openDownloadUrl(context, url)
+    }
+
     if (!splashTimerDone || !lockConfig.isLoaded) {
         WelcomeSplashScreen(
             greetingName = lockConfig.greetingName,
@@ -276,7 +281,8 @@ fun AppContent(
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
             wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
-            availableUpdate = visibleUpdate
+            availableUpdate = visibleUpdate,
+            onInstallUpdate = triggerUpdate
         )
     } else if (!lockConfig.isLockEnabled && !lockConfig.setupSkipped && !skippedSetupThisSession) {
         AppLockSetupScreen(
@@ -293,7 +299,8 @@ fun AppContent(
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
             wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
-            availableUpdate = visibleUpdate
+            availableUpdate = visibleUpdate,
+            onInstallUpdate = triggerUpdate
         )
     } else {
         val user = currentUser
@@ -308,10 +315,7 @@ fun AppContent(
                     appLockManager = appLockManager,
                     lockConfig = lockConfig,
                     availableUpdate = visibleUpdate,
-                    onInstallUpdate = {
-                        val url = visibleUpdate?.downloadUrl ?: AppUpdateHelper.LATEST_APK_URL
-                        AppUpdateHelper.openDownloadUrl(context, url)
-                    },
+                    onInstallUpdate = triggerUpdate,
                     onDismissUpdate = {
                         dismissedUpdateMillis = visibleUpdate?.updatedAtMillis ?: 0L
                     },

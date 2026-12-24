@@ -218,7 +218,7 @@ fun DashboardScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "હમણાં ઓટો અપડેટ કરો",
+                                    text = stringResource(R.string.update_download_apk),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )

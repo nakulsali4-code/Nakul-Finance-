@@ -239,7 +239,7 @@ fun AppUpdateDialog(
                             .testTag("update_dialog_download_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CloudDownload,
+                            imageVector = Icons.Filled.SystemUpdate,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -247,24 +247,26 @@ fun AppUpdateDialog(
                         Text(stringResource(R.string.update_download_apk))
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            AppUpdateHelper.openDownloadUrl(context, pageUrl)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("update_dialog_open_page_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.OpenInBrowser,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.update_open_github))
+                    if (state !is AppUpdateCheckState.UpdateAvailable) {
+                        OutlinedButton(
+                            onClick = {
+                                AppUpdateHelper.openDownloadUrl(context, pageUrl)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("update_dialog_open_page_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInBrowser,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.update_open_github))
+                        }
                     }
                 }
             }

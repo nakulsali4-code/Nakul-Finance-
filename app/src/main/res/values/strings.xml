@@ -106,10 +106,10 @@
     <string name="settings_account_section">એકાઉન્ટ</string>
 
     <string name="update_title">ઍપ અપડેટ</string>
-    <string name="update_check_button">અપડેટ તપાસો / ડાઉનલોડ કરો</string>
+    <string name="update_check_button">અપડેટ તપાસો</string>
     <string name="update_available_title">નવું અપડેટ ઉપલબ્ધ છે!</string>
     <string name="update_up_to_date_title">ઍપ અપ-ટૂ-ડેટ છે</string>
-    <string name="update_download_apk">હમણાં APK ડાઉનલોડ કરો</string>
+    <string name="update_download_apk">હમણાં અપડેટ કરો</string>
     <string name="update_open_github">GitHub પેજ ખોલો</string>
 
     <string name="wallpaper_pick_button">મારો ફોટો / વોલપેપર પસંદ કરો</string>

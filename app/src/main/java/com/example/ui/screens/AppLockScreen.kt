@@ -345,6 +345,7 @@ fun AppLockUnlockScreen(
     wallpaperVersion: Long = 0L,
     wallpaperDimAlpha: Float = 0.62f,
     availableUpdate: RemoteApkInfo? = null,
+    onInstallUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -642,7 +643,7 @@ fun AppLockUnlockScreen(
 
             if (availableUpdate != null) {
                 Button(
-                    onClick = { showUpdateDialog = true },
+                    onClick = onInstallUpdate,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = financeColors.income,
@@ -654,13 +655,13 @@ fun AppLockUnlockScreen(
                         .testTag("lock_unlock_update_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CloudDownload,
+                        imageVector = Icons.Filled.SystemUpdate,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "નવું અપડેટ ઉપલબ્ધ! અપડેટ કરો",
+                        text = stringResource(R.string.update_download_apk),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -733,6 +734,7 @@ fun AppLockSetupScreen(
     wallpaperVersion: Long = 0L,
     wallpaperDimAlpha: Float = 0.62f,
     availableUpdate: RemoteApkInfo? = null,
+    onInstallUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -945,7 +947,7 @@ fun AppLockSetupScreen(
 
             if (availableUpdate != null) {
                 Button(
-                    onClick = { showUpdateDialog = true },
+                    onClick = onInstallUpdate,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = financeColors.income,
@@ -957,13 +959,13 @@ fun AppLockSetupScreen(
                         .testTag("lock_setup_update_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CloudDownload,
+                        imageVector = Icons.Filled.SystemUpdate,
                         contentDescription = stringResource(R.string.update_title),
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "નવું અપડેટ ઉપલબ્ધ! અપડેટ કરો",
+                        text = stringResource(R.string.update_download_apk),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold
                     )
