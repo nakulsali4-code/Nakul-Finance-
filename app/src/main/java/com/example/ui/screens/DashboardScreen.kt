@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
@@ -60,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,6 +80,7 @@ import com.example.ui.components.MonthlyIncomeExpenseBarChart
 import com.example.ui.components.TransactionRowCard
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
+import com.example.util.DailyThought
 import com.example.util.IndianCurrencyFormatter
 import com.example.util.RemoteApkInfo
 import com.example.viewmodel.FinanceHomeState
@@ -102,6 +108,8 @@ fun DashboardScreen(
     availableUpdate: RemoteApkInfo? = null,
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
+    dailyThought: DailyThought? = null,
+    onNextThought: () -> Unit = {},
     onOpenLockSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
@@ -302,6 +310,81 @@ fun DashboardScreen(
                                     contentDescription = stringResource(R.string.auth_sign_out),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                    }
+
+                    if (dailyThought != null) {
+                        val thoughtTint = financeColors.heroMid.copy(alpha = 0.14f)
+                            .compositeOver(MaterialTheme.colorScheme.surface)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = thoughtTint,
+                            border = BorderStroke(1.dp, financeColors.heroMid.copy(alpha = 0.32f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dashboard_daily_thought_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(financeColors.heroMid.copy(alpha = 0.18f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = financeColors.heroMid,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "આજનો વિચાર",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = financeColors.heroMid
+                                    )
+                                    AnimatedContent(
+                                        targetState = dailyThought,
+                                        label = "daily_thought_anim"
+                                    ) { thought ->
+                                        Column {
+                                            Text(
+                                                text = thought.text,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (thought.author.isNotBlank()) {
+                                                Text(
+                                                    text = "— ${thought.author}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onNextThought,
+                                    modifier = Modifier.testTag("dashboard_next_thought_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "નવો વિચાર",
+                                        tint = financeColors.heroMid,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }

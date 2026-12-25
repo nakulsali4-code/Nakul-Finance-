@@ -60,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,6 +126,7 @@ import com.example.util.AppUpdateCheckState
 import com.example.util.AppUpdateHelper
 import com.example.util.AppWallpaperState
 import com.example.util.CustomWallpaperBackground
+import com.example.util.DailyThoughts
 import com.example.util.LocalAppWallpaper
 import com.example.util.RemoteApkInfo
 import com.example.util.WallpaperHelper
@@ -746,12 +748,14 @@ fun FinanceAppShell(
                 }
 
                 var isPullRefreshing by remember { mutableStateOf(false) }
+                var thoughtIndex by rememberSaveable { mutableIntStateOf(DailyThoughts.initialIndex()) }
 
                 PullToRefreshBox(
                     isRefreshing = isPullRefreshing,
                     onRefresh = {
                         if (!isPullRefreshing) {
                             isPullRefreshing = true
+                            thoughtIndex = DailyThoughts.nextIndex(thoughtIndex)
                             scope.launch {
                                 viewModel.retry()
                                 onRefreshUpdate()
@@ -978,6 +982,10 @@ fun FinanceAppShell(
                                         availableUpdate = availableUpdate,
                                         onInstallUpdate = onInstallUpdate,
                                         onDismissUpdate = onDismissUpdate,
+                                        dailyThought = DailyThoughts.getAt(thoughtIndex),
+                                        onNextThought = {
+                                            thoughtIndex = DailyThoughts.nextIndex(thoughtIndex)
+                                        },
                                         onOpenLockSettings = {
                                             showLockSettings = true
                                         },
