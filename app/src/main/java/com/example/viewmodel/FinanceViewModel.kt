@@ -21,6 +21,7 @@ import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.reminder.NoteReminderScheduler
 import com.example.util.FinanceDateUtils
+import com.example.util.IndianCurrencyFormatter
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -717,6 +718,7 @@ class FinanceViewModel(
         dateKey: String,
         timeText: String,
         remark: String,
+        linkedDebtEntry: DebtEntry? = null,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -760,11 +762,48 @@ class FinanceViewModel(
                     remark = remark
                 )
             }
+
+            var debtUpdateMessage: String? = null
+            if (result.isSuccess && editingId.isNullOrBlank() && linkedDebtEntry != null) {
+                val newPaid = (linkedDebtEntry.paidPaise + amountPaise)
+                    .coerceIn(0L, linkedDebtEntry.amountPaise)
+                val debtRes = repository.recordDebtPayment(
+                    entryId = linkedDebtEntry.id,
+                    newPaidPaise = newPaid,
+                    totalAmountPaise = linkedDebtEntry.amountPaise
+                )
+                debtRes.onSuccess {
+                    val remaining = (linkedDebtEntry.amountPaise - newPaid).coerceAtLeast(0L)
+                    val kindLabel = if (linkedDebtEntry.parsedType == DebtType.PAYABLE) "દેવું" else "લેણું"
+                    debtUpdateMessage = if (remaining == 0L) {
+                        "${type.gujaratiLabel} નોંધાઈ અને ${linkedDebtEntry.personName} નું $kindLabel પૂરું ચૂકતે થયું!"
+                    } else {
+                        "${type.gujaratiLabel} નોંધાઈ! ${linkedDebtEntry.personName} ની નવી બાકી: ${IndianCurrencyFormatter.formatPaise(remaining)}"
+                    }
+                    val newStatus = if (newPaid >= linkedDebtEntry.amountPaise) {
+                        DebtStatus.SETTLED.name
+                    } else {
+                        DebtStatus.PENDING.name
+                    }
+                    val updatedDebt = linkedDebtEntry.copy(paidPaise = newPaid, status = newStatus)
+                    sheetsSyncManager?.let { manager ->
+                        viewModelScope.launch {
+                            manager.syncDebtIfEnabled(currentUserId, updatedDebt)
+                        }
+                    }
+                }.onFailure { err ->
+                    debtUpdateMessage = "${type.gujaratiLabel} નોંધાઈ, પણ ${err.localizedMessage ?: "બાકી રકમ અપડેટ થઈ શકી નહીં."}"
+                }
+            }
+
             _isSaving.value = false
             result.onSuccess {
                 _snackbarEvents.emit(
-                    if (editingId.isNullOrBlank()) "${type.gujaratiLabel} સફળતાપૂર્વક ઉમેરાઈ!"
-                    else "${type.gujaratiLabel} સફળતાપૂર્વક અપડેટ થઈ!"
+                    debtUpdateMessage ?: if (editingId.isNullOrBlank()) {
+                        "${type.gujaratiLabel} સફળતાપૂર્વક ઉમેરાઈ!"
+                    } else {
+                        "${type.gujaratiLabel} સફળતાપૂર્વક અપડેટ થઈ!"
+                    }
                 )
                 onComplete()
                 if (!savedId.isNullOrBlank()) {

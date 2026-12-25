@@ -216,6 +216,9 @@ data class DefaultCategorySeed(
 )
 
 object DefaultCategories {
+    const val PAYABLE_CATEGORY_ID = "exp_payable"
+    const val RECEIVABLE_CATEGORY_ID = "inc_receivable"
+
     val expenseDefaults = listOf(
         DefaultCategorySeed("exp_petrol", "પેટ્રોલ (Petrol)", TransactionType.EXPENSE, "petrol", 0xFFEA580CL),
         DefaultCategorySeed("exp_food", "ભોજન (Food)", TransactionType.EXPENSE, "food", 0xFFD97706L),
@@ -226,6 +229,7 @@ object DefaultCategories {
         DefaultCategorySeed("exp_medical", "મેડિકલ (Medical)", TransactionType.EXPENSE, "medical", 0xFFDC2626L),
         DefaultCategorySeed("exp_personal", "વ્યક્તિગત (Personal)", TransactionType.EXPENSE, "personal", 0xFF0D9488L),
         DefaultCategorySeed("exp_home", "ઘર ખર્ચ (Home)", TransactionType.EXPENSE, "home", 0xFF059669L),
+        DefaultCategorySeed(PAYABLE_CATEGORY_ID, "દેવું (ચુકવણી)", TransactionType.EXPENSE, "debt_payable", 0xFFF59E0BL),
         DefaultCategorySeed("exp_other", "અન્ય (Other)", TransactionType.EXPENSE, "other", 0xFF64748BL)
     )
 
@@ -235,8 +239,30 @@ object DefaultCategories {
         DefaultCategorySeed("inc_freelance", "ફ્રીલાન્સ (Freelance)", TransactionType.INCOME, "freelance", 0xFF0284C7L),
         DefaultCategorySeed("inc_interest", "વ્યાજ / રોકાણ", TransactionType.INCOME, "investment", 0xFF7C3AEDL),
         DefaultCategorySeed("inc_gift", "ભેટ / બોનસ", TransactionType.INCOME, "gift", 0xFFD97706L),
+        DefaultCategorySeed(RECEIVABLE_CATEGORY_ID, "લેણું (વસૂલાત)", TransactionType.INCOME, "debt_receivable", 0xFF0891B2L),
         DefaultCategorySeed("inc_other", "અન્ય આવક", TransactionType.INCOME, "other", 0xFF475569L)
     )
 
     val allDefaults = expenseDefaults + incomeDefaults
+
+    val debtSystemDefaults = listOf(
+        expenseDefaults.first { it.id == PAYABLE_CATEGORY_ID },
+        incomeDefaults.first { it.id == RECEIVABLE_CATEGORY_ID }
+    )
+
+    fun isPayableCategory(category: FinanceCategory?): Boolean {
+        if (category == null) return false
+        if (category.id == PAYABLE_CATEGORY_ID) return true
+        val lower = category.name.lowercase()
+        return category.parsedType == TransactionType.EXPENSE &&
+            (lower.contains("દેવું") || lower.contains("દેવ") || lower.contains("payable") || lower.contains("debt"))
+    }
+
+    fun isReceivableCategory(category: FinanceCategory?): Boolean {
+        if (category == null) return false
+        if (category.id == RECEIVABLE_CATEGORY_ID) return true
+        val lower = category.name.lowercase()
+        return category.parsedType == TransactionType.INCOME &&
+            (lower.contains("લેણું") || lower.contains("receivable") || lower.contains("વસૂલાત"))
+    }
 }

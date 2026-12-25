@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +53,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,7 +123,9 @@ import com.example.ui.screens.WelcomeSplashScreen
 import com.example.ui.theme.PersonalFinanceTheme
 import com.example.util.AppUpdateCheckState
 import com.example.util.AppUpdateHelper
+import com.example.util.AppWallpaperState
 import com.example.util.CustomWallpaperBackground
+import com.example.util.LocalAppWallpaper
 import com.example.util.RemoteApkInfo
 import com.example.util.WallpaperHelper
 import com.example.viewmodel.FinanceViewModel
@@ -130,6 +135,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
@@ -168,12 +174,20 @@ class MainActivity : FragmentActivity() {
                 darkTheme = useDarkTheme,
                 colorPalette = lockConfig.colorPalette
             ) {
-                AppContent(
-                    appLockManager = appLockManager,
-                    lockConfig = lockConfig,
-                    openScreenRequest = pendingOpenScreen.value,
-                    onConsumeOpenScreen = { pendingOpenScreen.value = null }
-                )
+                CompositionLocalProvider(
+                    LocalAppWallpaper provides AppWallpaperState(
+                        path = lockConfig.wallpaperPath,
+                        version = lockConfig.wallpaperVersion,
+                        dimAlpha = lockConfig.wallpaperDimAlpha
+                    )
+                ) {
+                    AppContent(
+                        appLockManager = appLockManager,
+                        lockConfig = lockConfig,
+                        openScreenRequest = pendingOpenScreen.value,
+                        onConsumeOpenScreen = { pendingOpenScreen.value = null }
+                    )
+                }
             }
         }
     }
@@ -325,6 +339,15 @@ fun AppContent(
                     onDismissUpdate = {
                         dismissedUpdateMillis = visibleUpdate?.updatedAtMillis ?: 0L
                     },
+                    onRefreshUpdate = {
+                        scope.launch {
+                            val result = AppUpdateHelper.checkForUpdate(context)
+                            if (result is AppUpdateCheckState.UpdateAvailable) {
+                                availableUpdate = result.remote
+                                dismissedUpdateMillis = 0L
+                            }
+                        }
+                    },
                     onLockNow = {
                         isAppUnlocked = false
                         splashTimerDone = false
@@ -339,6 +362,7 @@ fun AppContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceAppShell(
     currentUserId: String,
@@ -349,6 +373,7 @@ fun FinanceAppShell(
     availableUpdate: RemoteApkInfo? = null,
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
+    onRefreshUpdate: () -> Unit = {},
     onLockNow: () -> Unit,
     onWallpaperPickerStarted: () -> Unit = {},
     onWallpaperPickerFinished: () -> Unit = {},
@@ -720,7 +745,26 @@ fun FinanceAppShell(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                var isPullRefreshing by remember { mutableStateOf(false) }
+
+                PullToRefreshBox(
+                    isRefreshing = isPullRefreshing,
+                    onRefresh = {
+                        if (!isPullRefreshing) {
+                            isPullRefreshing = true
+                            scope.launch {
+                                viewModel.retry()
+                                onRefreshUpdate()
+                                delay(650L)
+                                isPullRefreshing = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .testTag("global_pull_to_refresh")
+                ) {
                     when (val state = uiState) {
                         is UiState.Loading -> {
                             Box(
@@ -1034,12 +1078,13 @@ fun FinanceAppShell(
                                     initialType = sheetInitialType,
                                     editingTransaction = editingTransaction,
                                     categories = data.categories,
+                                    debtEntries = data.debtEntries,
                                     isSaving = isSaving,
                                     onDismiss = {
                                         showTransactionSheet = false
                                         editingTransaction = null
                                     },
-                                    onSave = { editId, code, type, paise, cat, mode, dKey, tText, rem ->
+                                    onSave = { editId, code, type, paise, cat, mode, dKey, tText, rem, linkedDebt ->
                                         viewModel.saveTransaction(
                                             editingId = editId,
                                             transactionCode = code,
@@ -1050,6 +1095,7 @@ fun FinanceAppShell(
                                             dateKey = dKey,
                                             timeText = tText,
                                             remark = rem,
+                                            linkedDebtEntry = linkedDebt,
                                             onComplete = {
                                                 showTransactionSheet = false
                                                 editingTransaction = null

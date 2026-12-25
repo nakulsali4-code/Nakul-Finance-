@@ -256,6 +256,29 @@ class FinanceRepository(
             val collectionRef = db.collection("users").document(uid).collection("categories")
             val existing = collectionRef.limit(1).get().await()
             if (!existing.isEmpty) {
+                val missingBatch = db.batch()
+                var hasMissing = false
+                DefaultCategories.debtSystemDefaults.forEach { seed ->
+                    val docRef = collectionRef.document(seed.id)
+                    val snap = docRef.get().await()
+                    if (!snap.exists()) {
+                        val payload = mapOf(
+                            "userId" to uid,
+                            "name" to seed.name,
+                            "type" to seed.type.name,
+                            "iconKey" to seed.iconKey,
+                            "colorHex" to seed.colorHex,
+                            "systemDefault" to true,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        missingBatch.set(docRef, payload)
+                        hasMissing = true
+                    }
+                }
+                if (hasMissing) {
+                    missingBatch.commit().await()
+                }
                 return Result.success(Unit)
             }
             val batch = db.batch()

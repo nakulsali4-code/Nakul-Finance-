@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -44,14 +46,18 @@ object CategoryIconHelper {
         CategoryIconChoice("investment", "રોકાણ", Icons.AutoMirrored.Filled.TrendingUp),
         CategoryIconChoice("bank", "બેંક", Icons.Filled.AccountBalance),
         CategoryIconChoice("gift", "ભેટ", Icons.Filled.CardGiftcard),
+        CategoryIconChoice("debt_payable", "દેવું", Icons.AutoMirrored.Filled.CallMade),
+        CategoryIconChoice("debt_receivable", "લેણું", Icons.AutoMirrored.Filled.CallReceived),
         CategoryIconChoice("other", "અન્ય", Icons.Filled.Category)
     )
 
     val colorPalette: List<Long> = listOf(
         0xFFEA580CL,
+        0xFFF59E0BL,
         0xFFD97706L,
         0xFFDB2777L,
         0xFF2563EBL,
+        0xFF0891B2L,
         0xFF7C3AEDL,
         0xFFDC2626L,
         0xFF0D9488L,

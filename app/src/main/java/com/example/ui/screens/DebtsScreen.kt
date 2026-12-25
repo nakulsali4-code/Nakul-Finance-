@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -530,9 +532,23 @@ private fun DebtEntryCard(
         (entry.paidPaise.toFloat() / entry.amountPaise.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    val cardBg = if (isSettled) {
+        financeColors.income.copy(alpha = 0.08f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    } else {
+        accent.copy(alpha = 0.10f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    }
+    val cardBorderColor = if (isSettled) {
+        financeColors.income.copy(alpha = 0.28f)
+    } else {
+        accent.copy(alpha = 0.30f)
+    }
+
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, cardBorderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()

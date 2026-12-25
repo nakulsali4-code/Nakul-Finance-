@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -187,10 +189,13 @@ fun CategoriesScreen(
                 val (catAmount, txCount) = totalsByCatId[cat.id] ?: (0L to 0)
                 val pct = if (grandTotalPaise > 0L) (catAmount.toFloat() / grandTotalPaise.toFloat()) * 100f else 0f
                 val catColor = Color(cat.colorHex)
+                val tintedBg = catColor.copy(alpha = 0.12f)
+                    .compositeOver(MaterialTheme.colorScheme.surface)
 
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = tintedBg),
+                    border = BorderStroke(1.dp, catColor.copy(alpha = 0.30f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {

@@ -14,15 +14,31 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,6 +52,13 @@ object WallpaperHelper {
     private const val TEMP_OUTPUT_NAME = "custom_wallpaper.tmp"
     private const val MAX_DIMENSION_PX = 1280
     private const val JPEG_QUALITY = 86
+
+    @Volatile
+    private var cachedPath: String = ""
+    @Volatile
+    private var cachedVersion: Long = -1L
+    @Volatile
+    private var cachedBitmap: ImageBitmap? = null
 
     suspend fun saveWallpaperFromUri(context: Context, uri: Uri): Result<Pair<String, Long>> =
         withContext(Dispatchers.IO) {
@@ -230,6 +253,9 @@ object WallpaperHelper {
 
     suspend fun deleteWallpaper(context: Context, path: String) = withContext(Dispatchers.IO) {
         try {
+            cachedPath = ""
+            cachedVersion = -1L
+            cachedBitmap = null
             if (path.isNotBlank()) {
                 val f = File(path)
                 if (f.exists()) f.delete()
@@ -241,23 +267,38 @@ object WallpaperHelper {
         }
     }
 
-    suspend fun loadWallpaperBitmap(path: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        if (path.isBlank()) return@withContext null
-        try {
-            val file = File(path)
-            if (!file.exists() || !file.canRead()) return@withContext null
-            val opts = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to load wallpaper", e)
-            null
-        } catch (oom: OutOfMemoryError) {
-            Log.w(TAG, "Out of memory loading wallpaper", oom)
-            null
-        }
+    fun getCachedWallpaperBitmap(path: String, version: Long): ImageBitmap? {
+        if (path.isBlank()) return null
+        return if (cachedPath == path && cachedVersion == version) cachedBitmap else null
     }
+
+    suspend fun loadWallpaperBitmap(path: String, version: Long = 0L): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            if (path.isBlank()) return@withContext null
+            if (cachedPath == path && cachedVersion == version && cachedBitmap != null) {
+                return@withContext cachedBitmap
+            }
+            try {
+                val file = File(path)
+                if (!file.exists() || !file.canRead()) return@withContext null
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val bmp = BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+                if (bmp != null) {
+                    cachedPath = path
+                    cachedVersion = version
+                    cachedBitmap = bmp
+                }
+                bmp
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to load wallpaper", e)
+                null
+            } catch (oom: OutOfMemoryError) {
+                Log.w(TAG, "Out of memory loading wallpaper", oom)
+                null
+            }
+        }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         var inSampleSize = 1
@@ -298,10 +339,22 @@ object WallpaperHelper {
     }
 }
 
+data class AppWallpaperState(
+    val path: String = "",
+    val version: Long = 0L,
+    val dimAlpha: Float = 0.62f
+) {
+    val hasWallpaper: Boolean
+        get() = path.isNotBlank()
+}
+
+val LocalAppWallpaper = compositionLocalOf { AppWallpaperState() }
+
 @Composable
 fun rememberWallpaperImage(path: String, version: Long): ImageBitmap? {
-    val image by produceState<ImageBitmap?>(initialValue = null, path, version) {
-        value = if (path.isBlank()) null else WallpaperHelper.loadWallpaperBitmap(path)
+    val initial = WallpaperHelper.getCachedWallpaperBitmap(path, version)
+    val image by produceState(initialValue = initial, path, version) {
+        value = if (path.isBlank()) null else WallpaperHelper.loadWallpaperBitmap(path, version)
     }
     return image
 }
@@ -331,6 +384,73 @@ fun CustomWallpaperBackground(
                         )
                     )
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WallpaperModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState,
+    shape: Shape = BottomSheetDefaults.ExpandedShape,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val wallpaper = LocalAppWallpaper.current
+    val bitmap = rememberWallpaperImage(wallpaper.path, wallpaper.version)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        shape = shape,
+        containerColor = if (bitmap != null) Color.Transparent else containerColor,
+        dragHandle = if (bitmap != null) null else {
+            { BottomSheetDefaults.DragHandle() }
+        }
+    ) {
+        if (bitmap != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+            ) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            MaterialTheme.colorScheme.surface.copy(
+                                alpha = maxOf(wallpaper.dimAlpha, 0.72f).coerceIn(0.60f, 0.90f)
+                            )
+                        )
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                )
+                        )
+                    }
+                    content()
+                }
+            }
+        } else {
+            content()
         }
     }
 }

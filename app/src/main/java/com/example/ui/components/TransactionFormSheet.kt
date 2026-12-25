@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tag
@@ -40,7 +41,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.example.util.WallpaperModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -61,12 +62,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.DebtEntry
+import com.example.model.DebtStatus
+import com.example.model.DebtType
+import com.example.model.DefaultCategories
 import com.example.model.FinanceCategory
 import com.example.model.FinanceTransaction
 import com.example.model.PaymentMode
@@ -83,6 +90,7 @@ fun TransactionFormSheet(
     initialType: TransactionType,
     editingTransaction: FinanceTransaction?,
     categories: List<FinanceCategory>,
+    debtEntries: List<DebtEntry> = emptyList(),
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (
@@ -94,7 +102,8 @@ fun TransactionFormSheet(
         paymentMode: PaymentMode,
         dateKey: String,
         timeText: String,
-        remark: String
+        remark: String,
+        linkedDebtEntry: DebtEntry?
     ) -> Unit,
     onQuickAddCategory: (name: String, type: TransactionType, iconKey: String, colorHex: Long) -> Unit
 ) {
@@ -139,6 +148,24 @@ fun TransactionFormSheet(
         }
     }
 
+    val selectedCategory = filteredCategories.firstOrNull { it.id == selectedCategoryId }
+    val matchingDebtType: DebtType? = when {
+        editingTransaction != null || txType == TransactionType.TRANSFER -> null
+        DefaultCategories.isPayableCategory(selectedCategory) -> DebtType.PAYABLE
+        DefaultCategories.isReceivableCategory(selectedCategory) -> DebtType.RECEIVABLE
+        else -> null
+    }
+    val pendingMatchingDebts = remember(debtEntries, matchingDebtType) {
+        if (matchingDebtType == null) emptyList()
+        else debtEntries.filter {
+            it.parsedType == matchingDebtType &&
+                it.parsedStatus != DebtStatus.SETTLED &&
+                it.remainingPaise > 0L
+        }.sortedByDescending { it.remainingPaise }
+    }
+    var selectedDebtId by remember(txType, selectedCategoryId) { mutableStateOf("") }
+    val selectedDebtEntry = pendingMatchingDebts.firstOrNull { it.id == selectedDebtId }
+
     var transferDirectionId by remember(editingTransaction) {
         mutableStateOf(
             if (editingTransaction?.categoryId == com.example.model.TransferDirections.CASH_TO_BANK_ID) {
@@ -160,7 +187,7 @@ fun TransactionFormSheet(
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.primary
     }
 
-    ModalBottomSheet(
+    WallpaperModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
@@ -402,6 +429,7 @@ fun TransactionFormSheet(
                     ) {
                         filteredCategories.forEach { cat ->
                             val isSelected = cat.id == selectedCategoryId
+                            val catColor = Color(cat.colorHex)
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
@@ -411,22 +439,203 @@ fun TransactionFormSheet(
                                 label = {
                                     Text(
                                         text = cat.name,
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = CategoryIconHelper.iconForKey(cat.iconKey),
                                         contentDescription = null,
-                                        tint = if (isSelected) Color.White else Color(cat.colorHex),
+                                        tint = if (isSelected) Color.White else catColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
+                                border = BorderStroke(
+                                    width = if (isSelected) 0.dp else 1.dp,
+                                    color = if (isSelected) Color.Transparent else catColor.copy(alpha = 0.45f)
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(cat.colorHex),
+                                    containerColor = catColor.copy(alpha = 0.14f)
+                                        .compositeOver(MaterialTheme.colorScheme.surface),
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = catColor,
                                     selectedLabelColor = Color.White
                                 )
                             )
+                        }
+                    }
+                }
+
+                // Auto-Deduct Debt / Receivable Picker when દેવું or લેણું category is chosen
+                if (matchingDebtType != null) {
+                    val isPayable = matchingDebtType == DebtType.PAYABLE
+                    val debtAccent = if (isPayable) financeColors.debtAmber else financeColors.creditBlue
+                    val debtContainer = if (isPayable) {
+                        financeColors.debtAmberContainer
+                    } else {
+                        financeColors.creditBlueContainer
+                    }
+                    val debtLabel = if (isPayable) "દેવું (આપવાના)" else "લેણું (લેવાના)"
+                    val enteredPaise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput) ?: 0L
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = debtContainer.copy(alpha = 0.50f)
+                            .compositeOver(MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, debtAccent.copy(alpha = 0.42f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tx_linked_debt_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isPayable) {
+                                        "કયા દેવામાંથી ઓટો-બાદ કરવું?"
+                                    } else {
+                                        "કયા લેણામાંથી ઓટો-બાદ કરવું?"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = debtAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (selectedDebtEntry != null) {
+                                    TextButton(
+                                        onClick = { selectedDebtId = "" },
+                                        modifier = Modifier.testTag("tx_unlink_debt_btn")
+                                    ) {
+                                        Text(
+                                            text = "બાદ ન કરો",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (pendingMatchingDebts.isEmpty()) {
+                                Text(
+                                    text = "હાલમાં કોઈ બાકી $debtLabel નથી. આ એન્ટ્રી સામાન્ય ${txType.gujaratiLabel} તરીકે સેવ થશે.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    pendingMatchingDebts.forEach { debt ->
+                                        val isPicked = debt.id == selectedDebtId
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isPicked) {
+                                                debtAccent
+                                            } else {
+                                                MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                                            },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isPicked) debtAccent else debtAccent.copy(alpha = 0.30f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    if (isPicked) {
+                                                        selectedDebtId = ""
+                                                    } else {
+                                                        selectedDebtId = debt.id
+                                                        if (amountInput.isBlank()) {
+                                                            amountInput = IndianCurrencyFormatter
+                                                                .paiseToEditableString(debt.remainingPaise)
+                                                        }
+                                                        if (remark.isBlank()) {
+                                                            remark = if (isPayable) {
+                                                                "${debt.personName} - દેવું ચુકવણી"
+                                                            } else {
+                                                                "${debt.personName} - લેણું વસૂલાત"
+                                                            }
+                                                        }
+                                                        validationError = null
+                                                    }
+                                                }
+                                                .testTag("tx_debt_option_${debt.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = debt.personName,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isPicked) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "બાકી: ${IndianCurrencyFormatter.formatPaise(debt.remainingPaise)}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontFamily = NumericFontFamily,
+                                                        color = if (isPicked) Color.White.copy(alpha = 0.9f) else debtAccent
+                                                    )
+                                                }
+                                                if (isPicked) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.CheckCircle,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = "પસંદ કરો",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = debtAccent
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (selectedDebtEntry != null && enteredPaise > 0L) {
+                                    val newRemaining = (selectedDebtEntry.remainingPaise - enteredPaise).coerceAtLeast(0L)
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (newRemaining == 0L) {
+                                            financeColors.incomeContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = if (newRemaining == 0L) {
+                                                "સેવ કરતાં ${selectedDebtEntry.personName} નો હિસાબ પૂરો ચૂકતે થશે! (બાકી ₹0)"
+                                            } else {
+                                                "ઓટો બાદ થશે: નવી બાકી ${IndianCurrencyFormatter.formatPaise(newRemaining)}"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontFamily = NumericFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (newRemaining == 0L) financeColors.income else debtAccent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -445,18 +654,32 @@ fun TransactionFormSheet(
                 ) {
                     PaymentMode.entries.forEach { mode ->
                         val selected = paymentMode == mode
+                        val modeColor = when (mode) {
+                            PaymentMode.CASH -> financeColors.income
+                            PaymentMode.UPI -> MaterialTheme.colorScheme.primary
+                            PaymentMode.BANK_TRANSFER -> financeColors.creditBlue
+                            PaymentMode.OTHER -> financeColors.debtAmber
+                        }
                         FilterChip(
                             selected = selected,
                             onClick = { paymentMode = mode },
                             label = {
                                 Text(
                                     text = mode.gujaratiLabel,
-                                    style = MaterialTheme.typography.labelMedium
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
+                            border = BorderStroke(
+                                width = if (selected) 0.dp else 1.dp,
+                                color = if (selected) Color.Transparent else modeColor.copy(alpha = 0.40f)
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = modeColor.copy(alpha = 0.13f)
+                                    .compositeOver(MaterialTheme.colorScheme.surface),
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = modeColor,
+                                selectedLabelColor = Color.White
                             )
                         )
                     }
@@ -512,7 +735,8 @@ fun TransactionFormSheet(
                             mode,
                             dateKey,
                             timeText,
-                            remark
+                            remark,
+                            null
                         )
                     } else {
                         val selectedCat = filteredCategories.firstOrNull { it.id == selectedCategoryId }
@@ -528,7 +752,8 @@ fun TransactionFormSheet(
                                 paymentMode,
                                 dateKey,
                                 timeText,
-                                remark
+                                remark,
+                                selectedDebtEntry
                             )
                         }
                     }
