@@ -33,6 +33,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -342,7 +343,7 @@ object WallpaperHelper {
 data class AppWallpaperState(
     val path: String = "",
     val version: Long = 0L,
-    val dimAlpha: Float = 0.62f
+    val dimAlpha: Float = 0.76f
 ) {
     val hasWallpaper: Boolean
         get() = path.isNotBlank()
@@ -368,6 +369,8 @@ fun CustomWallpaperBackground(
 ) {
     val bitmap = rememberWallpaperImage(wallpaperPath, wallpaperVersion)
     if (bitmap != null) {
+        val baseColor = MaterialTheme.colorScheme.background
+        val safeAlpha = dimAlpha.coerceIn(0.45f, 0.92f)
         Box(modifier = modifier.fillMaxSize()) {
             Image(
                 bitmap = bitmap,
@@ -379,8 +382,12 @@ fun CustomWallpaperBackground(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        MaterialTheme.colorScheme.background.copy(
-                            alpha = dimAlpha.coerceIn(0.20f, 0.90f)
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                baseColor.copy(alpha = (safeAlpha + 0.10f).coerceAtMost(0.95f)),
+                                baseColor.copy(alpha = safeAlpha),
+                                baseColor.copy(alpha = (safeAlpha + 0.08f).coerceAtMost(0.94f))
+                            )
                         )
                     )
             )
@@ -426,7 +433,7 @@ fun WallpaperModalBottomSheet(
                         .matchParentSize()
                         .background(
                             MaterialTheme.colorScheme.surface.copy(
-                                alpha = maxOf(wallpaper.dimAlpha, 0.72f).coerceIn(0.60f, 0.90f)
+                                alpha = maxOf(wallpaper.dimAlpha, 0.78f).coerceIn(0.70f, 0.92f)
                             )
                         )
                 )

@@ -66,7 +66,7 @@ data class AppLockConfig(
 
     companion object {
         const val DEFAULT_GREETING_NAME = "Mr. Nakul"
-        const val DEFAULT_WALLPAPER_DIM = 0.62f
+        const val DEFAULT_WALLPAPER_DIM = 0.76f
     }
 }
 

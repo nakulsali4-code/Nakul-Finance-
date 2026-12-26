@@ -529,45 +529,52 @@ fun SettingsScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    val safeAlpha = lockConfig.wallpaperDimAlpha.coerceIn(0.45f, 0.92f)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(
                                                 MaterialTheme.colorScheme.background.copy(
-                                                    alpha = lockConfig.wallpaperDimAlpha
+                                                    alpha = safeAlpha
                                                 )
                                             )
                                     )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                        shape = RoundedCornerShape(12.dp),
+                                    Column(
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .padding(horizontal = 16.dp)
+                                            .padding(horizontal = 16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = "₹1,25,000 • પ્રીવ્યૂ",
-                                            style = MaterialTheme.typography.labelLarge,
+                                            text = "મારું પર્સનલ ફાઇનાન્સ",
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        Text(
+                                            text = "₹1,25,000 • સ્પષ્ટ વાંચન પ્રીવ્યૂ",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f)
                                         )
                                     }
                                 }
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val dimPercent = (lockConfig.wallpaperDimAlpha.coerceIn(0.45f, 0.90f) * 100).toInt()
                                 Text(
-                                    text = stringResource(R.string.wallpaper_dim_label),
+                                    text = "${stringResource(R.string.wallpaper_dim_label)}: $dimPercent%",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Slider(
-                                    value = lockConfig.wallpaperDimAlpha,
+                                    value = lockConfig.wallpaperDimAlpha.coerceIn(0.45f, 0.90f),
                                     onValueChange = { value ->
                                         scope.launch { onWallpaperDimChanged(value) }
                                     },
-                                    valueRange = 0.25f..0.85f,
+                                    valueRange = 0.45f..0.90f,
                                     modifier = Modifier.testTag("settings_wallpaper_dim_slider")
                                 )
                             }
