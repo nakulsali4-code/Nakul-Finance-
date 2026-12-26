@@ -106,6 +106,7 @@ import com.example.reminder.ReminderReceiver
 import com.example.ui.components.AppLockSettingsSheet
 import com.example.ui.components.DebtFormSheet
 import com.example.ui.components.GoogleSheetsSettingsSheet
+import com.example.ui.components.MandatoryUpdateScreen
 import com.example.ui.components.NoteFormSheet
 import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
@@ -238,15 +239,30 @@ fun AppContent(
     var wentToBackground by rememberSaveable { mutableStateOf(false) }
     var isPickingWallpaper by rememberSaveable { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<RemoteApkInfo?>(null) }
-    var dismissedUpdateMillis by rememberSaveable { mutableStateOf(0L) }
+    var isRecheckingUpdate by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        val result = AppUpdateHelper.checkForUpdate(context)
-        if (result is AppUpdateCheckState.UpdateAvailable) {
-            availableUpdate = result.remote
+    val recheckForUpdate: () -> Unit = {
+        if (!isRecheckingUpdate) {
+            isRecheckingUpdate = true
+            scope.launch {
+                val result = AppUpdateHelper.checkForUpdate(context)
+                when (result) {
+                    is AppUpdateCheckState.UpdateAvailable -> {
+                        availableUpdate = result.remote
+                    }
+                    is AppUpdateCheckState.UpToDate -> {
+                        availableUpdate = null
+                    }
+                    else -> Unit
+                }
+                isRecheckingUpdate = false
+            }
         }
     }
-    val visibleUpdate = availableUpdate?.takeIf { it.updatedAtMillis != dismissedUpdateMillis }
+
+    LaunchedEffect(Unit) {
+        recheckForUpdate()
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, lockConfig.isLockEnabled) {
@@ -262,10 +278,13 @@ fun AppContent(
                     if (isPickingWallpaper) {
                         isPickingWallpaper = false
                         wentToBackground = false
-                    } else if (wentToBackground && lockConfig.isLockEnabled) {
-                        wentToBackground = false
-                        isAppUnlocked = false
-                        splashTimerDone = false
+                    } else {
+                        if (wentToBackground && lockConfig.isLockEnabled) {
+                            wentToBackground = false
+                            isAppUnlocked = false
+                            splashTimerDone = false
+                        }
+                        recheckForUpdate()
                     }
                 }
                 else -> Unit
@@ -275,12 +294,27 @@ fun AppContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val mandatoryUpdate = availableUpdate
     val triggerUpdate: () -> Unit = {
-        val url = visibleUpdate?.downloadUrl ?: AppUpdateHelper.LATEST_APK_URL
+        val url = mandatoryUpdate?.downloadUrl ?: AppUpdateHelper.LATEST_APK_URL
         AppUpdateHelper.openDownloadUrl(context, url)
     }
 
-    if (!splashTimerDone || !lockConfig.isLoaded) {
+    if (mandatoryUpdate != null) {
+        val installedLabel = remember(context) {
+            AppUpdateHelper.formatLocalTime(AppUpdateHelper.getInstalledUpdateTimeMillis(context))
+        }
+        MandatoryUpdateScreen(
+            remote = mandatoryUpdate,
+            installedAtFormatted = installedLabel,
+            isChecking = isRecheckingUpdate,
+            onUpdateNow = triggerUpdate,
+            onRecheck = recheckForUpdate,
+            onExitApp = {
+                context.findActivity()?.finish()
+            }
+        )
+    } else if (!splashTimerDone || !lockConfig.isLoaded) {
         WelcomeSplashScreen(
             greetingName = lockConfig.greetingName,
             onFinished = { splashTimerDone = true },
@@ -303,7 +337,7 @@ fun AppContent(
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
             wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
-            availableUpdate = visibleUpdate,
+            availableUpdate = null,
             onInstallUpdate = triggerUpdate
         )
     } else if (!lockConfig.isLockEnabled && !lockConfig.setupSkipped && !skippedSetupThisSession) {
@@ -321,7 +355,7 @@ fun AppContent(
             wallpaperPath = lockConfig.wallpaperPath,
             wallpaperVersion = lockConfig.wallpaperVersion,
             wallpaperDimAlpha = lockConfig.wallpaperDimAlpha,
-            availableUpdate = visibleUpdate,
+            availableUpdate = null,
             onInstallUpdate = triggerUpdate
         )
     } else {
@@ -336,20 +370,10 @@ fun AppContent(
                     userEmail = user.email,
                     appLockManager = appLockManager,
                     lockConfig = lockConfig,
-                    availableUpdate = visibleUpdate,
+                    availableUpdate = null,
                     onInstallUpdate = triggerUpdate,
-                    onDismissUpdate = {
-                        dismissedUpdateMillis = visibleUpdate?.updatedAtMillis ?: 0L
-                    },
-                    onRefreshUpdate = {
-                        scope.launch {
-                            val result = AppUpdateHelper.checkForUpdate(context)
-                            if (result is AppUpdateCheckState.UpdateAvailable) {
-                                availableUpdate = result.remote
-                                dismissedUpdateMillis = 0L
-                            }
-                        }
-                    },
+                    onDismissUpdate = {},
+                    onRefreshUpdate = recheckForUpdate,
                     onLockNow = {
                         isAppUnlocked = false
                         splashTimerDone = false
