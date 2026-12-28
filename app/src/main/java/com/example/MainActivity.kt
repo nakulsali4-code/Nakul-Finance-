@@ -541,12 +541,18 @@ fun FinanceAppShell(
     var editingTaskEntry by remember { mutableStateOf<TaskEntry?>(null) }
     var showSheetSettings by remember { mutableStateOf(false) }
     var showLockSettings by remember { mutableStateOf(false) }
-    var isSuvichar10mEnabled by remember { mutableStateOf(SuvicharStore.isPeriodicEnabled(context)) }
+    var isSuvichar10mEnabled by remember { mutableStateOf(SuvicharStore.isScreenOnEnabled(context)) }
     var suvicharIndex by remember { mutableIntStateOf(SuvicharStore.currentIndex(context)) }
     var suvicharProgress by remember {
         mutableStateOf(
             SuvicharStore.currentProgress(context).let { (p, t) -> "$p / $t" }
         )
+    }
+
+    val refreshSuvicharFromStore: () -> Unit = {
+        suvicharIndex = SuvicharStore.currentIndex(context)
+        val (p, t) = SuvicharStore.currentProgress(context)
+        suvicharProgress = "$p / $t"
     }
 
     val advanceSuvichar: () -> Unit = {
@@ -557,23 +563,45 @@ fun FinanceAppShell(
     }
 
     DisposableEffect(context) {
-        val unlockReceiver = object : BroadcastReceiver() {
+        val screenReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent?.action == Intent.ACTION_USER_PRESENT && ctx != null) {
-                    SuvicharStore.nextIndex(ctx)
-                    SuvicharWidgetProvider.updateAllWidgets(ctx)
+                if (ctx == null) return
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> {
+                        SuvicharScheduler.triggerOnScreenOn(ctx)
+                        refreshSuvicharFromStore()
+                    }
+                    Intent.ACTION_USER_PRESENT -> {
+                        refreshSuvicharFromStore()
+                    }
                 }
             }
         }
-        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(unlockReceiver, filter)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            screenReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        )
         onDispose {
-            runCatching { context.unregisterReceiver(unlockReceiver) }
+            runCatching { context.unregisterReceiver(screenReceiver) }
         }
+    }
+
+    val shellLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(shellLifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshSuvicharFromStore()
+                SuvicharScheduler.scheduleIfEnabled(context)
+            }
+        }
+        shellLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { shellLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(openScreenRequest) {
@@ -1031,7 +1059,7 @@ fun FinanceAppShell(
                                         SuvicharScheduler.setEnabled(context, enabled)
                                         scope.launch {
                                             snackbarHostState.showSnackbar(
-                                                if (enabled) "દર 10 મિનિટે નવો સુવિચાર ચાલુ થઈ ગયો!" else "સુવિચાર એલર્ટ બંધ કરાયું."
+                                                if (enabled) "સ્ક્રીન ઓન થતા નવો સુવિચાર ચાલુ થઈ ગયો!" else "સ્ક્રીન ઓન સુવિચાર બંધ કરાયું."
                                             )
                                         }
                                     },

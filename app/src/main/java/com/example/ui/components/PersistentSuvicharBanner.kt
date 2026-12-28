@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.NumericFontFamily
@@ -129,16 +128,14 @@ fun PersistentSuvicharBanner(
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "persistent_suvichar_anim"
                     ) { current ->
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "“${current.text}”",
                                 fontFamily = SuvicharSerifFontFamily,
                                 fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
+                                lineHeight = 20.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                color = Color.White
                             )
                             if (current.author.isNotBlank()) {
                                 Text(
@@ -146,9 +143,7 @@ fun PersistentSuvicharBanner(
                                     fontFamily = SuvicharSerifFontFamily,
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
-                                    color = Color(0xFFFDE68A).copy(alpha = 0.88f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = Color(0xFFFDE68A).copy(alpha = 0.88f)
                                 )
                             }
                         }

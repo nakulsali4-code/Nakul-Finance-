@@ -156,13 +156,17 @@ fun SettingsScreen(
         }
     }
 
+    var pendingSuvicharActionEnable by remember { mutableStateOf(false) }
     val suvicharPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            onSuvichar10mToggled(true)
+            if (pendingSuvicharActionEnable) {
+                onSuvichar10mToggled(true)
+            }
             onSendSuvicharNow()
         }
+        pendingSuvicharActionEnable = false
     }
 
     Box(
@@ -801,12 +805,12 @@ fun SettingsScreen(
                                 )
                                 Column {
                                     Text(
-                                        text = "દર 10 મિનિટે નવો સુવિચાર",
+                                        text = "સ્ક્રીન ઓન થતા નવો સુવિચાર",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "${DailyThoughts.totalCount} સુવિચારોમાંથી વારંવાર રિપીટ વગર મોકલશે",
+                                        text = "${DailyThoughts.totalCount} સુવિચારોમાંથી મોબાઇલની સ્ક્રીન ઓન થતા તરત આવશે",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -816,14 +820,21 @@ fun SettingsScreen(
                                 checked = isSuvichar10mEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        pendingSuvicharActionEnable = true
                                         suvicharPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
                                         onSuvichar10mToggled(enabled)
                                     }
                                 },
-                                modifier = Modifier.testTag("settings_suvichar_10m_switch")
+                                modifier = Modifier.testTag("settings_suvichar_screen_on_switch")
                             )
                         }
+
+                        Text(
+                            text = "દર 10 મિનિટવાળું એલર્ટ બંધ કરાયું છે. સ્ક્રીન ઓન થતા જ સુવિચાર આપવા માટે એક નાની શાંત સેવા બેકગ્રાઉન્ડમાં ચાલુ રહેશે.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -844,6 +855,7 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        pendingSuvicharActionEnable = false
                                         suvicharPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
                                         onSendSuvicharNow()

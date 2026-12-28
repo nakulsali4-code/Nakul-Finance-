@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -21,24 +20,32 @@ import com.example.util.DailyThought
 import com.example.util.SuvicharStore
 import com.example.widget.SuvicharWidgetProvider
 
+/**
+ * Kept solely so any legacy 10-minute AlarmManager pending intent cancels itself cleanly
+ * on update without posting timed notifications.
+ */
 class SuvicharNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!SuvicharStore.isPeriodicEnabled(context)) {
-            SuvicharScheduler.cancel(context)
-            return
-        }
-        val thought = SuvicharStore.nextThought(context)
-        SuvicharScheduler.postNotification(context, thought)
-        SuvicharWidgetProvider.updateAllWidgets(context)
+        SuvicharScheduler.cancel(context)
     }
 }
 
 object SuvicharScheduler {
     private const val TAG = "SuvicharScheduler"
-    const val CHANNEL_ID = "gujarati_suvichar_channel"
+    const val CHANNEL_ID = "gujarati_suvichar_screen_on_channel"
     private const val REQUEST_CODE = 9910
     private const val NOTIFICATION_ID = 9911
-    private const val INTERVAL_10_MIN_MS = 10L * 60L * 1000L
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context.applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -46,10 +53,10 @@ object SuvicharScheduler {
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "સુવિચાર નોટિફિકેશન (દર 10 મિનિટે)",
+                    "સુવિચાર (સ્ક્રીન ઓન થતા)",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "દર 10 મિનિટે એક નવો પ્રેરણાદાયી ગુજરાતી સુવિચાર"
+                    description = "મોબાઇલની સ્ક્રીન ઓન થતા તરત એક નવો પ્રેરણાદાયી ગુજરાતી સુવિચાર"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                     enableVibration(false)
                 }
@@ -60,35 +67,24 @@ object SuvicharScheduler {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext
-        SuvicharStore.setPeriodicEnabled(appContext, enabled)
+        SuvicharStore.setScreenOnEnabled(appContext, enabled)
+        // Always cancel legacy 10-minute alarm
+        cancel(appContext)
         if (enabled) {
-            schedule(appContext)
+            SuvicharScreenOnService.start(appContext)
         } else {
-            cancel(appContext)
+            SuvicharScreenOnService.stop(appContext)
         }
     }
 
     fun scheduleIfEnabled(context: Context) {
-        if (SuvicharStore.isPeriodicEnabled(context)) {
-            schedule(context)
-        }
-    }
-
-    fun schedule(context: Context) {
         val appContext = context.applicationContext
-        ensureChannel(appContext)
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = buildPendingIntent(appContext)
-        val firstTrigger = SystemClock.elapsedRealtime() + INTERVAL_10_MIN_MS
-        try {
-            alarmManager.setInexactRepeating(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                firstTrigger,
-                INTERVAL_10_MIN_MS,
-                pendingIntent
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Unable to schedule suvichar alarm", e)
+        // Always cancel legacy 10-minute alarm
+        cancel(appContext)
+        if (SuvicharStore.isScreenOnEnabled(appContext) && hasNotificationPermission(appContext)) {
+            SuvicharScreenOnService.start(appContext)
+        } else {
+            SuvicharScreenOnService.stop(appContext)
         }
     }
 
@@ -108,6 +104,15 @@ object SuvicharScheduler {
         }
     }
 
+    fun triggerOnScreenOn(context: Context) {
+        val appContext = context.applicationContext
+        if (!SuvicharStore.isScreenOnEnabled(appContext)) return
+        if (!SuvicharStore.markAndCheckScreenOnCooldown(appContext)) return
+        val thought = SuvicharStore.nextThought(appContext)
+        postNotification(appContext, thought)
+        SuvicharWidgetProvider.updateAllWidgets(appContext)
+    }
+
     fun sendNow(context: Context) {
         val appContext = context.applicationContext
         val thought = SuvicharStore.nextThought(appContext)
@@ -119,22 +124,46 @@ object SuvicharScheduler {
         val appContext = context.applicationContext
         ensureChannel(appContext)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping suvichar notification.")
-                return
-            }
+        if (!hasNotificationPermission(appContext)) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping suvichar notification.")
+            return
         }
 
         val (pos, total) = SuvicharStore.currentProgress(appContext)
+        val titleText = "✨ આજનો સુવિચાર ($pos/$total)"
+        val quotedText = "“${thought.text}”"
         val fullText = if (thought.author.isNotBlank()) {
-            "“${thought.text}”\n— ${thought.author}"
+            "$quotedText\n— ${thought.author}"
         } else {
-            "“${thought.text}”"
+            quotedText
+        }
+
+        val compactViews = android.widget.RemoteViews(
+            appContext.packageName,
+            R.layout.notification_suvichar
+        ).apply {
+            setTextViewText(R.id.notif_suvichar_title, titleText)
+            setTextViewText(R.id.notif_suvichar_text, quotedText)
+            if (thought.author.isNotBlank()) {
+                setTextViewText(R.id.notif_suvichar_author, "— ${thought.author}")
+                setViewVisibility(R.id.notif_suvichar_author, android.view.View.VISIBLE)
+            } else {
+                setViewVisibility(R.id.notif_suvichar_author, android.view.View.GONE)
+            }
+        }
+
+        val bigViews = android.widget.RemoteViews(
+            appContext.packageName,
+            R.layout.notification_suvichar_big
+        ).apply {
+            setTextViewText(R.id.notif_suvichar_big_title, titleText)
+            setTextViewText(R.id.notif_suvichar_big_text, quotedText)
+            if (thought.author.isNotBlank()) {
+                setTextViewText(R.id.notif_suvichar_big_author, "— ${thought.author}")
+                setViewVisibility(R.id.notif_suvichar_big_author, android.view.View.VISIBLE)
+            } else {
+                setViewVisibility(R.id.notif_suvichar_big_author, android.view.View.GONE)
+            }
         }
 
         val openIntent = Intent(appContext, MainActivity::class.java).apply {
@@ -149,12 +178,16 @@ object SuvicharScheduler {
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("✨ આજનો સુવિચાર ($pos/$total)")
-            .setContentText(thought.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
+            .setContentTitle(titleText)
+            .setContentText(fullText)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(compactViews)
+            .setCustomBigContentView(bigViews)
+            .setCustomHeadsUpContentView(bigViews)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .build()
@@ -164,15 +197,5 @@ object SuvicharScheduler {
         } catch (se: SecurityException) {
             Log.w(TAG, "SecurityException posting suvichar notification", se)
         }
-    }
-
-    private fun buildPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, SuvicharNotificationReceiver::class.java)
-        return PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
     }
 }

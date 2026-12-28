@@ -47,6 +47,8 @@ object SuvicharStore {
     private const val KEY_ORDER = "shuffled_order"
     private const val KEY_POS = "current_pos"
     private const val KEY_ENABLED_10M = "suvichar_10m_enabled"
+    private const val KEY_SCREEN_ON_ENABLED = "suvichar_screen_on_enabled"
+    private const val KEY_LAST_SCREEN_ON_MS = "last_screen_on_suvichar_ms"
     private const val KEY_LAST_INDEX = "last_shown_index"
 
     @Synchronized
@@ -112,16 +114,40 @@ object SuvicharStore {
     fun nextThought(context: Context): DailyThought =
         DailyThoughts.getAt(nextIndex(context))
 
-    fun isPeriodicEnabled(context: Context): Boolean =
+    fun isScreenOnEnabled(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // Default to true so Suvichar appears when the mobile screen turns on
+        return prefs.getBoolean(KEY_SCREEN_ON_ENABLED, true)
+    }
+
+    fun setScreenOnEnabled(context: Context, enabled: Boolean) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED_10M, false)
+            .edit()
+            .putBoolean(KEY_SCREEN_ON_ENABLED, enabled)
+            .putBoolean(KEY_ENABLED_10M, false)
+            .apply()
+    }
+
+    @Synchronized
+    fun markAndCheckScreenOnCooldown(context: Context, cooldownMs: Long = 3_000L): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong(KEY_LAST_SCREEN_ON_MS, 0L)
+        if (now - last < cooldownMs) {
+            return false
+        }
+        prefs.edit().putLong(KEY_LAST_SCREEN_ON_MS, now).apply()
+        return true
+    }
+
+    fun isPeriodicEnabled(context: Context): Boolean = false
 
     fun setPeriodicEnabled(context: Context, enabled: Boolean) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_ENABLED_10M, enabled)
+            .putBoolean(KEY_ENABLED_10M, false)
             .apply()
     }
 
