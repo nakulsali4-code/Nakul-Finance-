@@ -19,6 +19,12 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    val buildCommitSha = (System.getenv("GITHUB_SHA") ?: "")
+      .trim()
+      .filter { it.isLetterOrDigit() }
+      .lowercase()
+    buildConfigField("String", "BUILD_COMMIT_SHA", "\"$buildCommitSha\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

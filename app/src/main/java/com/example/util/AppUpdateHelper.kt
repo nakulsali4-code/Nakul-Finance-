@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -25,7 +26,8 @@ data class RemoteApkInfo(
     val updatedAtFormatted: String,
     val sizeMb: String,
     val downloadUrl: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val commitSha: String = ""
 )
 
 sealed interface AppUpdateCheckState {
@@ -64,6 +66,7 @@ object AppUpdateHelper {
     private const val KEY_SIZE_MB = "pending_size_mb"
     private const val KEY_DOWNLOAD_URL = "pending_download_url"
     private const val KEY_HTML_URL = "pending_html_url"
+    private const val KEY_COMMIT_SHA = "pending_commit_sha"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -73,14 +76,32 @@ object AppUpdateHelper {
             .build()
     }
 
+    private fun installedCommitSha(): String =
+        BuildConfig.BUILD_COMMIT_SHA.trim().lowercase(Locale.US)
+
+    private fun extractBuildShaFromBody(body: String): String {
+        val match = Regex("BUILD_SHA:([0-9a-fA-F]{7,40})").find(body)
+        return match?.groupValues?.getOrNull(1)?.lowercase(Locale.US).orEmpty()
+    }
+
     fun loadPendingUpdate(context: Context): RemoteApkInfo? {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val remoteMillis = prefs.getLong(KEY_UPDATED_AT, 0L)
-        if (remoteMillis <= 0L) return null
-        val installedMillis = getInstalledUpdateTimeMillis(context)
-        if (installedMillis > 0L && remoteMillis <= installedMillis + UPDATE_THRESHOLD_MILLIS) {
-            clearPendingUpdate(context)
-            return null
+        val pendingSha = prefs.getString(KEY_COMMIT_SHA, null).orEmpty().lowercase(Locale.US)
+        if (remoteMillis <= 0L && pendingSha.isBlank()) return null
+
+        val localSha = installedCommitSha()
+        if (localSha.isNotBlank() && pendingSha.isNotBlank()) {
+            if (localSha == pendingSha) {
+                clearPendingUpdate(context)
+                return null
+            }
+        } else {
+            val installedMillis = getInstalledUpdateTimeMillis(context)
+            if (installedMillis > 0L && remoteMillis <= installedMillis + UPDATE_THRESHOLD_MILLIS) {
+                clearPendingUpdate(context)
+                return null
+            }
         }
         return RemoteApkInfo(
             releaseTitle = prefs.getString(KEY_TITLE, null).orEmpty().ifBlank { "My Personal Finance APK" },
@@ -88,7 +109,8 @@ object AppUpdateHelper {
             updatedAtFormatted = prefs.getString(KEY_UPDATED_LABEL, null).orEmpty().ifBlank { formatLocalTime(remoteMillis) },
             sizeMb = prefs.getString(KEY_SIZE_MB, null).orEmpty(),
             downloadUrl = prefs.getString(KEY_DOWNLOAD_URL, null).orEmpty().ifBlank { LATEST_APK_URL },
-            htmlUrl = prefs.getString(KEY_HTML_URL, null).orEmpty().ifBlank { RELEASES_PAGE_URL }
+            htmlUrl = prefs.getString(KEY_HTML_URL, null).orEmpty().ifBlank { RELEASES_PAGE_URL },
+            commitSha = pendingSha
         )
     }
 
@@ -101,6 +123,7 @@ object AppUpdateHelper {
             .putString(KEY_SIZE_MB, info.sizeMb)
             .putString(KEY_DOWNLOAD_URL, info.downloadUrl)
             .putString(KEY_HTML_URL, info.htmlUrl)
+            .putString(KEY_COMMIT_SHA, info.commitSha)
             .apply()
     }
 
@@ -197,17 +220,24 @@ object AppUpdateHelper {
                     .orEmpty()
                     .ifBlank { LATEST_APK_URL }
 
+                val remoteSha = extractBuildShaFromBody(json.optString("body"))
+
                 val info = RemoteApkInfo(
                     releaseTitle = releaseTitle,
                     updatedAtMillis = remoteMillis,
                     updatedAtFormatted = formatLocalTime(remoteMillis),
                     sizeMb = sizeMb,
                     downloadUrl = downloadUrl,
-                    htmlUrl = htmlUrl
+                    htmlUrl = htmlUrl,
+                    commitSha = remoteSha
                 )
 
-                val isNewer = remoteMillis > 0L && installedMillis > 0L &&
-                    (remoteMillis > installedMillis + UPDATE_THRESHOLD_MILLIS)
+                val localSha = installedCommitSha()
+                val isNewer = when {
+                    localSha.isNotBlank() && remoteSha.isNotBlank() -> localSha != remoteSha
+                    else -> remoteMillis > 0L && installedMillis > 0L &&
+                        (remoteMillis > installedMillis + UPDATE_THRESHOLD_MILLIS)
+                }
 
                 if (isNewer) {
                     savePendingUpdate(context, info)

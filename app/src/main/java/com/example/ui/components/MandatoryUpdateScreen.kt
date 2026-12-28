@@ -178,13 +178,23 @@ fun MandatoryUpdateScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = financeColors.income
                             )
+                            val remoteTag = remote.commitSha.take(7)
+                            val localTag = BuildConfig.BUILD_COMMIT_SHA.take(7)
                             Text(
-                                text = "GitHub અપલોડ: ${remote.updatedAtFormatted}",
+                                text = if (remoteTag.isNotBlank()) {
+                                    "GitHub અપલોડ: ${remote.updatedAtFormatted} (#$remoteTag)"
+                                } else {
+                                    "GitHub અપલોડ: ${remote.updatedAtFormatted}"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "હાલનું ઇન્સ્ટોલ: v${BuildConfig.VERSION_NAME} • $installedAtFormatted",
+                                text = if (localTag.isNotBlank()) {
+                                    "હાલનું ઇન્સ્ટોલ: v${BuildConfig.VERSION_NAME} (#$localTag) • $installedAtFormatted"
+                                } else {
+                                    "હાલનું ઇન્સ્ટોલ: v${BuildConfig.VERSION_NAME} • $installedAtFormatted"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
