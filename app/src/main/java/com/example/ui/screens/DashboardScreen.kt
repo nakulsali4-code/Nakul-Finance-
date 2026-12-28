@@ -122,6 +122,7 @@ fun DashboardScreen(
     onDismissUpdate: () -> Unit = {},
     dailyThought: DailyThought? = null,
     onNextThought: () -> Unit = {},
+    onRestartApp: () -> Unit = {},
     onOpenLockSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditTransaction: (FinanceTransaction) -> Unit,
@@ -251,6 +252,16 @@ fun DashboardScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onRestartApp,
+                            modifier = Modifier.testTag("dashboard_restart_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "રિફ્રેશ અને અપડેટ તપાસો",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(
                             onClick = { showToolsSheet = true },
                             modifier = Modifier.testTag("dashboard_tools_btn")

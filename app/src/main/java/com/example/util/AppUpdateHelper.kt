@@ -56,13 +56,59 @@ object AppUpdateHelper {
     private const val RELEASE_API_URL =
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/tags/latest"
 
-    private const val UPDATE_THRESHOLD_MILLIS = 2 * 60 * 1000L
+    private const val UPDATE_THRESHOLD_MILLIS = 60 * 1000L
+    private const val PREFS_NAME = "mandatory_update_prefs"
+    private const val KEY_TITLE = "pending_title"
+    private const val KEY_UPDATED_AT = "pending_updated_at"
+    private const val KEY_UPDATED_LABEL = "pending_updated_label"
+    private const val KEY_SIZE_MB = "pending_size_mb"
+    private const val KEY_DOWNLOAD_URL = "pending_download_url"
+    private const val KEY_HTML_URL = "pending_html_url"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
+            .cache(null)
             .build()
+    }
+
+    fun loadPendingUpdate(context: Context): RemoteApkInfo? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val remoteMillis = prefs.getLong(KEY_UPDATED_AT, 0L)
+        if (remoteMillis <= 0L) return null
+        val installedMillis = getInstalledUpdateTimeMillis(context)
+        if (installedMillis > 0L && remoteMillis <= installedMillis + UPDATE_THRESHOLD_MILLIS) {
+            clearPendingUpdate(context)
+            return null
+        }
+        return RemoteApkInfo(
+            releaseTitle = prefs.getString(KEY_TITLE, null).orEmpty().ifBlank { "My Personal Finance APK" },
+            updatedAtMillis = remoteMillis,
+            updatedAtFormatted = prefs.getString(KEY_UPDATED_LABEL, null).orEmpty().ifBlank { formatLocalTime(remoteMillis) },
+            sizeMb = prefs.getString(KEY_SIZE_MB, null).orEmpty(),
+            downloadUrl = prefs.getString(KEY_DOWNLOAD_URL, null).orEmpty().ifBlank { LATEST_APK_URL },
+            htmlUrl = prefs.getString(KEY_HTML_URL, null).orEmpty().ifBlank { RELEASES_PAGE_URL }
+        )
+    }
+
+    fun savePendingUpdate(context: Context, info: RemoteApkInfo) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_TITLE, info.releaseTitle)
+            .putLong(KEY_UPDATED_AT, info.updatedAtMillis)
+            .putString(KEY_UPDATED_LABEL, info.updatedAtFormatted)
+            .putString(KEY_SIZE_MB, info.sizeMb)
+            .putString(KEY_DOWNLOAD_URL, info.downloadUrl)
+            .putString(KEY_HTML_URL, info.htmlUrl)
+            .apply()
+    }
+
+    fun clearPendingUpdate(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
     }
 
     @Suppress("DEPRECATION")
@@ -94,8 +140,10 @@ object AppUpdateHelper {
         val installedLabel = formatLocalTime(installedMillis)
         try {
             val request = Request.Builder()
-                .url(RELEASE_API_URL)
+                .url("$RELEASE_API_URL?t=${System.currentTimeMillis()}")
                 .header("Accept", "application/vnd.github+json")
+                .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                .header("Pragma", "no-cache")
                 .header("User-Agent", "MyPersonalFinanceManager-Android")
                 .get()
                 .build()
@@ -162,8 +210,10 @@ object AppUpdateHelper {
                     (remoteMillis > installedMillis + UPDATE_THRESHOLD_MILLIS)
 
                 if (isNewer) {
+                    savePendingUpdate(context, info)
                     AppUpdateCheckState.UpdateAvailable(info, installedLabel)
                 } else {
+                    clearPendingUpdate(context)
                     AppUpdateCheckState.UpToDate(info, installedLabel)
                 }
             }

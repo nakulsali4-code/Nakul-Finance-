@@ -109,6 +109,7 @@ import com.example.ui.components.DebtFormSheet
 import com.example.ui.components.GoogleSheetsSettingsSheet
 import com.example.ui.components.MandatoryUpdateScreen
 import com.example.ui.components.NoteFormSheet
+import com.example.ui.components.PersistentSuvicharBanner
 import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
 import com.example.ui.components.UnifiedEntryKind
@@ -247,7 +248,9 @@ fun AppContent(
     var skippedSetupThisSession by rememberSaveable { mutableStateOf(false) }
     var wentToBackground by rememberSaveable { mutableStateOf(false) }
     var isPickingWallpaper by rememberSaveable { mutableStateOf(false) }
-    var availableUpdate by remember { mutableStateOf<RemoteApkInfo?>(null) }
+    var availableUpdate by remember {
+        mutableStateOf<RemoteApkInfo?>(AppUpdateHelper.loadPendingUpdate(context))
+    }
     var isRecheckingUpdate by remember { mutableStateOf(false) }
 
     val recheckForUpdate: () -> Unit = {
@@ -262,15 +265,34 @@ fun AppContent(
                     is AppUpdateCheckState.UpToDate -> {
                         availableUpdate = null
                     }
-                    else -> Unit
+                    else -> {
+                        availableUpdate = AppUpdateHelper.loadPendingUpdate(context)
+                    }
                 }
                 isRecheckingUpdate = false
             }
         }
     }
 
+    val restartApp: () -> Unit = {
+        val activity = context.findActivity()
+        if (activity != null) {
+            val restartIntent = Intent(activity, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+            activity.startActivity(restartIntent)
+            activity.finish()
+        } else {
+            recheckForUpdate()
+        }
+    }
+
     LaunchedEffect(Unit) {
         recheckForUpdate()
+        while (true) {
+            delay(60_000L)
+            recheckForUpdate()
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -383,6 +405,7 @@ fun AppContent(
                     onInstallUpdate = triggerUpdate,
                     onDismissUpdate = {},
                     onRefreshUpdate = recheckForUpdate,
+                    onRestartApp = restartApp,
                     onLockNow = {
                         isAppUnlocked = false
                         splashTimerDone = false
@@ -409,6 +432,7 @@ fun FinanceAppShell(
     onInstallUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
     onRefreshUpdate: () -> Unit = {},
+    onRestartApp: () -> Unit = {},
     onLockNow: () -> Unit,
     onWallpaperPickerStarted: () -> Unit = {},
     onWallpaperPickerFinished: () -> Unit = {},
@@ -694,10 +718,22 @@ fun FinanceAppShell(
             )
         }
 
+        val isOnHomeDashboard = currentTab == FinanceTab.HOME &&
+            !showDebtsScreen && !showNotesScreen && !showTasksScreen && !showSettingsScreen
+
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = if (lockConfig.hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                if (!isOnHomeDashboard) {
+                    PersistentSuvicharBanner(
+                        thought = DailyThoughts.getAt(suvicharIndex),
+                        progressText = suvicharProgress,
+                        onNextThought = advanceSuvichar
+                    )
+                }
+            },
             floatingActionButton = {
                 if (showSettingsScreen) {
                     // No FAB on Settings screen
@@ -863,8 +899,9 @@ fun FinanceAppShell(
                             scope.launch {
                                 viewModel.retry()
                                 onRefreshUpdate()
-                                delay(650L)
+                                delay(350L)
                                 isPullRefreshing = false
+                                onRestartApp()
                             }
                         }
                     },
@@ -1136,6 +1173,7 @@ fun FinanceAppShell(
                                         onDismissUpdate = onDismissUpdate,
                                         dailyThought = DailyThoughts.getAt(suvicharIndex),
                                         onNextThought = advanceSuvichar,
+                                        onRestartApp = onRestartApp,
                                         onOpenLockSettings = {
                                             showLockSettings = true
                                         },
