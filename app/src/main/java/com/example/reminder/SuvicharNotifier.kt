@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.util.CustomIconHelper
 import com.example.util.DailyThought
 import com.example.util.SuvicharStore
 import com.example.widget.SuvicharWidgetProvider
@@ -138,10 +139,17 @@ object SuvicharScheduler {
             quotedText
         }
 
+        val appIconBitmap = CustomIconHelper.loadNotificationIconBitmap(appContext)
+
         val compactViews = android.widget.RemoteViews(
             appContext.packageName,
             R.layout.notification_suvichar
         ).apply {
+            if (appIconBitmap != null) {
+                setImageViewBitmap(R.id.notif_suvichar_icon, appIconBitmap)
+            } else {
+                setImageViewResource(R.id.notif_suvichar_icon, R.mipmap.ic_launcher)
+            }
             setTextViewText(R.id.notif_suvichar_title, titleText)
             setTextViewText(R.id.notif_suvichar_text, quotedText)
             if (thought.author.isNotBlank()) {
@@ -156,6 +164,11 @@ object SuvicharScheduler {
             appContext.packageName,
             R.layout.notification_suvichar_big
         ).apply {
+            if (appIconBitmap != null) {
+                setImageViewBitmap(R.id.notif_suvichar_big_icon, appIconBitmap)
+            } else {
+                setImageViewResource(R.id.notif_suvichar_big_icon, R.mipmap.ic_launcher)
+            }
             setTextViewText(R.id.notif_suvichar_big_title, titleText)
             setTextViewText(R.id.notif_suvichar_big_text, quotedText)
             if (thought.author.isNotBlank()) {
@@ -176,7 +189,7 @@ object SuvicharScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(titleText)
             .setContentText(fullText)
@@ -190,7 +203,10 @@ object SuvicharScheduler {
             .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .build()
+        if (appIconBitmap != null) {
+            builder.setLargeIcon(appIconBitmap)
+        }
+        val notification = builder.build()
 
         try {
             NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notification)

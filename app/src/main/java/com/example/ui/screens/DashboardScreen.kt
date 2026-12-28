@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
@@ -525,6 +526,90 @@ fun DashboardScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+
+            // Direct One-Tap My Tasks Button (મારા ટાસ્ક)
+            item(key = "direct_my_tasks_btn") {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, financeColors.accentPurple.copy(alpha = 0.35f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onOpenTasks() }
+                        .testTag("dashboard_my_tasks_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(financeColors.accentPurple.copy(alpha = 0.14f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TaskAlt,
+                                contentDescription = "મારા ટાસ્ક",
+                                tint = financeColors.accentPurple,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "મારા ટાસ્ક",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    dash.overdueTasksCount > 0 ->
+                                        "${dash.pendingTasksCount} બાકી • ${dash.overdueTasksCount} સમય પૂર્ણ"
+                                    dash.pendingTasksCount > 0 ->
+                                        "${dash.pendingTasksCount} બાકી ટાસ્ક • ખોલવા ટેપ કરો"
+                                    else -> "નવો ટાસ્ક ઉમેરો અને રિમાઇન્ડર સેટ કરો"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (dash.overdueTasksCount > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        if (dash.pendingTasksCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = financeColors.accentPurple.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "${dash.pendingTasksCount}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = NumericFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = financeColors.accentPurple,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = financeColors.accentPurple
+                        )
+                    }
                 }
             }
 

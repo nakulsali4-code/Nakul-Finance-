@@ -135,6 +135,27 @@ object CustomIconHelper {
         }
     }
 
+    fun loadNotificationIconBitmap(context: Context, sizePx: Int = 192): Bitmap? {
+        val appContext = context.applicationContext
+        val customFile = File(appContext.filesDir, FILE_NAME)
+        if (customFile.exists()) {
+            val rawCustom = runCatching { BitmapFactory.decodeFile(customFile.absolutePath) }.getOrNull()
+            if (rawCustom != null) {
+                val rounded = createRoundedSquareBitmap(rawCustom, sizePx)
+                if (rounded !== rawCustom) rawCustom.recycle()
+                return rounded
+            }
+        }
+        return runCatching {
+            val drawable = appContext.packageManager.getApplicationIcon(appContext.packageName)
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            bmp
+        }.getOrNull()
+    }
+
     /**
      * Requests the launcher to pin a home-screen shortcut icon using the user's
      * exact chosen Gallery photo. Zero extra permissions required.

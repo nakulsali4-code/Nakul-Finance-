@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.util.CustomIconHelper
 import com.example.util.SuvicharStore
 
 /**
@@ -159,7 +160,8 @@ class SuvicharScreenOnService : Service() {
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            return NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
+            val appIconBitmap = CustomIconHelper.loadNotificationIconBitmap(context, 128)
+            val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("સુવિચાર સ્ક્રીન-ઓન સેવા ચાલુ છે")
                 .setContentText("સ્ક્રીન ઓન થતા નવો સુવિચાર આવશે")
@@ -169,7 +171,10 @@ class SuvicharScreenOnService : Service() {
                 .setOngoing(true)
                 .setSilent(true)
                 .setContentIntent(pendingIntent)
-                .build()
+            if (appIconBitmap != null) {
+                builder.setLargeIcon(appIconBitmap)
+            }
+            return builder.build()
         }
     }
 }
