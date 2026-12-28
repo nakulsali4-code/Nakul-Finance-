@@ -140,6 +140,8 @@ import com.example.util.WallpaperHelper
 import com.example.widget.SuvicharWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -494,6 +496,24 @@ fun FinanceAppShell(
 
     LaunchedEffect(currentUserId, viewModel) {
         viewModel.resumeSession()
+    }
+
+    DisposableEffect(context, viewModel) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModel.flushOfflineSheetQueue()
+            }
+        }
+        val registered = runCatching {
+            cm?.registerDefaultNetworkCallback(callback)
+            true
+        }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                runCatching { cm?.unregisterNetworkCallback(callback) }
+            }
+        }
     }
     val reportYear by viewModel.reportYear.collectAsStateWithLifecycle()
     val reportMonth by viewModel.reportMonth.collectAsStateWithLifecycle()

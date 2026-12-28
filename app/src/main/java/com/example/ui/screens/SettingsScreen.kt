@@ -984,14 +984,15 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = if (sheetSyncConfig.isConfigured) {
-                                        if (sheetSyncConfig.autoSyncEnabled) {
+                                    text = when {
+                                        sheetSyncConfig.isConfigured && sheetSyncConfig.pendingCount > 0 ->
+                                            "જોડાયેલ છે • ${sheetSyncConfig.pendingCount} ઓફલાઇન એન્ટ્રી બાકી"
+                                        sheetSyncConfig.isConfigured && sheetSyncConfig.autoSyncEnabled ->
                                             "જોડાયેલ છે • ઓટો-સિંક (લોગ આઉટ વખતે પણ)"
-                                        } else {
+                                        sheetSyncConfig.isConfigured ->
                                             "જોડાયેલ છે • મેન્યુઅલ"
-                                        }
-                                    } else {
-                                        "હજુ જોડાયેલ નથી — એક વાર સેટ કરવા ક્લિક કરો"
+                                        else ->
+                                            "હજુ જોડાયેલ નથી — એક વાર સેટ કરવા ક્લિક કરો"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

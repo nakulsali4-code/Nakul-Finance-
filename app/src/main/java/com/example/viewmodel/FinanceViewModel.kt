@@ -375,12 +375,29 @@ class FinanceViewModel(
             defaultCategoriesChecked = false
             _retryTrigger.value += 1
         }
+        flushOfflineSheetQueue()
     }
 
     fun retry() {
         _isSigningOut.value = false
         defaultCategoriesChecked = false
         _retryTrigger.value += 1
+        flushOfflineSheetQueue()
+    }
+
+    fun flushOfflineSheetQueue(emitMessageWhenEmpty: Boolean = false) {
+        val manager = sheetsSyncManager ?: return
+        if (_isSigningOut.value) return
+        viewModelScope.launch {
+            val res = manager.flushPendingQueue(currentUserId)
+            res.onSuccess { sentCount ->
+                if (sentCount > 0) {
+                    _snackbarEvents.emit("ઓફલાઇન સાચવેલી $sentCount એન્ટ્રી Google Sheet માં મોકલાઈ ગઈ!")
+                } else if (emitMessageWhenEmpty) {
+                    _snackbarEvents.emit("બધી એન્ટ્રી પહેલેથી Google Sheet માં મોકલાઈ ગઈ છે!")
+                }
+            }
+        }
     }
 
     private fun <T> Flow<T>.wrapStreamOutcome(streamName: String): Flow<StreamOutcome<T>> =
@@ -1120,6 +1137,7 @@ class FinanceViewModel(
             _isSyncingSheet.value = false
             testRes.onSuccess { msg ->
                 _snackbarEvents.emit(msg)
+                flushOfflineSheetQueue()
                 onComplete()
             }.onFailure { err ->
                 _snackbarEvents.emit(

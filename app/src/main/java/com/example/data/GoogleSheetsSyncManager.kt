@@ -1,6 +1,8 @@
 package com.example.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,6 +30,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private val Context.sheetsSyncDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -37,7 +41,8 @@ data class GoogleSheetSyncConfig(
     val webhookUrl: String = "",
     val autoSyncEnabled: Boolean = true,
     val lastSyncMillis: Long = 0L,
-    val lastSyncStatus: String = ""
+    val lastSyncStatus: String = "",
+    val pendingCount: Int = 0
 ) {
     val isConfigured: Boolean
         get() = webhookUrl.isNotBlank()
@@ -57,18 +62,35 @@ class GoogleSheetsSyncManager(
         .followSslRedirects(true)
         .build()
 
+    private val flushMutex = Mutex()
+
     private fun urlKey(userId: String) = stringPreferencesKey("webhook_url_$userId")
     private fun autoSyncKey(userId: String) = booleanPreferencesKey("auto_sync_$userId")
     private fun lastSyncMillisKey(userId: String) = longPreferencesKey("last_sync_ms_$userId")
     private fun lastSyncStatusKey(userId: String) = stringPreferencesKey("last_sync_status_$userId")
+    private fun pendingQueueKey(userId: String) = stringPreferencesKey("pending_queue_json_$userId")
+
+    fun isOnline(): Boolean {
+        return try {
+            val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun observeConfig(userId: String): Flow<GoogleSheetSyncConfig> =
         dataStore.data.map { prefs ->
+            val pendingLen = parseQueue(prefs[pendingQueueKey(userId)]).length()
             GoogleSheetSyncConfig(
                 webhookUrl = prefs[urlKey(userId)].orEmpty(),
                 autoSyncEnabled = prefs[autoSyncKey(userId)] ?: true,
                 lastSyncMillis = prefs[lastSyncMillisKey(userId)] ?: 0L,
-                lastSyncStatus = prefs[lastSyncStatusKey(userId)].orEmpty()
+                lastSyncStatus = prefs[lastSyncStatusKey(userId)].orEmpty(),
+                pendingCount = pendingLen
             )
         }
 
@@ -117,6 +139,7 @@ class GoogleSheetsSyncManager(
                 prefs.remove(urlKey(userId))
                 prefs.remove(lastSyncMillisKey(userId))
                 prefs.remove(lastSyncStatusKey(userId))
+                prefs.remove(pendingQueueKey(userId))
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -328,6 +351,7 @@ class GoogleSheetsSyncManager(
         val result = postJson(targetUrl, payload)
         return result.fold(
             onSuccess = {
+                clearPendingQueue(userId)
                 val summary = "કુલ ${transactions.size} વ્યવહાર, ${debts.size} દેવું-લેણું, ${savings.size} બચત, ${notes.size} નોંધ, ${tasks.size} ટાસ્ક Sheet માં મોકલ્યા!"
                 recordSyncStatus(userId, summary)
                 Result.success(summary)
@@ -339,12 +363,72 @@ class GoogleSheetsSyncManager(
         )
     }
 
+    suspend fun flushPendingQueue(userId: String): Result<Int> {
+        if (!flushMutex.tryLock()) return Result.success(0)
+        return try {
+            val config = getConfig(userId)
+            if (!config.isConfigured || !isOnline()) {
+                return Result.success(0)
+            }
+            var sentCount = 0
+            while (true) {
+                val headItem = readHeadQueueItem(userId) ?: break
+                val payload = headItem.optJSONObject("payload")
+                if (payload == null) {
+                    removeHeadQueueItem(userId)
+                    continue
+                }
+                val itemUrl = headItem.optString("url").ifBlank { config.webhookUrl }
+                val targetUrl = config.webhookUrl.ifBlank { itemUrl }
+                val res = postJson(targetUrl, payload)
+                if (res.isSuccess) {
+                    removeHeadQueueItem(userId)
+                    sentCount += 1
+                } else {
+                    val err = res.exceptionOrNull()
+                    val remaining = readQueueCount(userId)
+                    if (isNetworkFailure(err)) {
+                        recordSyncStatus(userId, "ઓફલાઇન — $remaining એન્ટ્રી નેટ આવતા જ Sheet માં જશે")
+                    } else {
+                        recordSyncStatus(userId, "સિંક અટક્યું ($remaining બાકી): ${err?.localizedMessage ?: "સર્વર ભૂલ"}")
+                    }
+                    break
+                }
+            }
+            if (sentCount > 0) {
+                val remaining = readQueueCount(userId)
+                val msg = if (remaining == 0) {
+                    "ઓફલાઇન સાચવેલી $sentCount એન્ટ્રી Google Sheet માં મોકલાઈ!"
+                } else {
+                    "$sentCount એન્ટ્રી Sheet માં મોકલાઈ • $remaining બાકી"
+                }
+                recordSyncStatus(userId, msg)
+            }
+            Result.success(sentCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to flush offline sheet queue", e)
+            Result.failure(e)
+        } finally {
+            flushMutex.unlock()
+        }
+    }
+
     private suspend fun executeAndRecordStatus(
         userId: String,
         url: String,
         payload: JSONObject,
         successLabel: String
     ): Result<Unit> {
+        if (!isOnline()) {
+            val queuedCount = enqueuePendingItem(userId, url, payload, successLabel)
+            recordSyncStatus(
+                userId,
+                "ઓફલાઇન સેવ — નેટ આવતા જ Sheet માં જશે ($queuedCount બાકી)"
+            )
+            return Result.success(Unit)
+        }
         val result = postJson(url, payload)
         return result.fold(
             onSuccess = {
@@ -352,10 +436,126 @@ class GoogleSheetsSyncManager(
                 Result.success(Unit)
             },
             onFailure = { err ->
-                recordSyncStatus(userId, "સિંક ભૂલ: ${err.localizedMessage ?: "નેટવર્ક સમસ્યા"}")
-                Result.failure(err)
+                if (isNetworkFailure(err)) {
+                    val queuedCount = enqueuePendingItem(userId, url, payload, successLabel)
+                    recordSyncStatus(
+                        userId,
+                        "ઓફલાઇન સેવ — નેટ આવતા જ Sheet માં જશે ($queuedCount બાકી)"
+                    )
+                    Result.success(Unit)
+                } else {
+                    recordSyncStatus(userId, "સિંક ભૂલ: ${err.localizedMessage ?: "નેટવર્ક સમસ્યા"}")
+                    Result.failure(err)
+                }
             }
         )
+    }
+
+    private fun isNetworkFailure(error: Throwable?): Boolean {
+        if (error == null) return false
+        return generateSequence(error) { it.cause }.any { it is IOException }
+    }
+
+    private fun parseQueue(rawJson: String?): JSONArray {
+        if (rawJson.isNullOrBlank()) return JSONArray()
+        return runCatching { JSONArray(rawJson) }.getOrElse { JSONArray() }
+    }
+
+    private fun extractEntityKey(payload: JSONObject): String {
+        val action = payload.optString("action")
+        val family = when {
+            action.endsWith("_transaction") -> "transaction"
+            action.endsWith("_debt") -> "debt"
+            action.endsWith("_savings") -> "savings"
+            action.endsWith("_note") -> "note"
+            action.endsWith("_task") -> "task"
+            else -> action
+        }
+        val recordId = payload.optJSONObject("record")?.optString("recordId").orEmpty()
+            .ifBlank { payload.optString("recordId") }
+        return if (recordId.isNotBlank()) "$family:$recordId" else ""
+    }
+
+    private suspend fun enqueuePendingItem(
+        userId: String,
+        url: String,
+        payload: JSONObject,
+        label: String
+    ): Int {
+        val entityKey = extractEntityKey(payload)
+        var newLength = 0
+        try {
+            dataStore.edit { prefs ->
+                val existing = parseQueue(prefs[pendingQueueKey(userId)])
+                val updated = JSONArray()
+                for (i in 0 until existing.length()) {
+                    val item = existing.optJSONObject(i) ?: continue
+                    val prevKey = item.optString("entityKey")
+                    if (entityKey.isNotBlank() && prevKey == entityKey) {
+                        continue
+                    }
+                    updated.put(item)
+                }
+                val entry = JSONObject()
+                    .put("url", url)
+                    .put("payload", payload)
+                    .put("label", label)
+                    .put("entityKey", entityKey)
+                    .put("queuedAt", System.currentTimeMillis())
+                updated.put(entry)
+                prefs[pendingQueueKey(userId)] = updated.toString()
+                newLength = updated.length()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to enqueue offline sheet item", e)
+        }
+        return newLength
+    }
+
+    private suspend fun readHeadQueueItem(userId: String): JSONObject? {
+        val prefs = dataStore.data.first()
+        val arr = parseQueue(prefs[pendingQueueKey(userId)])
+        return if (arr.length() > 0) arr.optJSONObject(0) else null
+    }
+
+    private suspend fun readQueueCount(userId: String): Int {
+        val prefs = dataStore.data.first()
+        return parseQueue(prefs[pendingQueueKey(userId)]).length()
+    }
+
+    private suspend fun removeHeadQueueItem(userId: String) {
+        try {
+            dataStore.edit { prefs ->
+                val arr = parseQueue(prefs[pendingQueueKey(userId)])
+                if (arr.length() <= 1) {
+                    prefs.remove(pendingQueueKey(userId))
+                } else {
+                    val next = JSONArray()
+                    for (i in 1 until arr.length()) {
+                        arr.optJSONObject(i)?.let { next.put(it) }
+                    }
+                    prefs[pendingQueueKey(userId)] = next.toString()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to trim offline sheet queue", e)
+        }
+    }
+
+    private suspend fun clearPendingQueue(userId: String) {
+        try {
+            dataStore.edit { prefs ->
+                prefs.remove(pendingQueueKey(userId))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to clear offline sheet queue", e)
+        }
     }
 
     private suspend fun recordSyncStatus(userId: String, status: String) {

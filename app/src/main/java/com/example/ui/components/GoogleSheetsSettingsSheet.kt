@@ -169,6 +169,14 @@ fun GoogleSheetsSettingsSheet(
                                 MaterialTheme.colorScheme.onSurface
                             }
                         )
+                        if (config.pendingCount > 0) {
+                            Text(
+                                text = "ઓફલાઇન ક્યૂ: ${config.pendingCount} એન્ટ્રી નેટ આવતા જ આપમેળે Sheet માં જશે",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
                         if (config.lastSyncStatus.isNotBlank()) {
                             val timeLabel = if (config.lastSyncMillis > 0L) {
                                 SimpleDateFormat("dd/MM hh:mm a", Locale.getDefault())

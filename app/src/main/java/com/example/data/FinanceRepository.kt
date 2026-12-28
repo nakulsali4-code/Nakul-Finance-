@@ -16,6 +16,7 @@ import com.example.model.SavingsTarget
 import com.example.model.TaskEntry
 import com.example.model.TaskPriority
 import com.example.model.TransactionType
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 class FinanceRepository(
     private val db: FirebaseFirestore,
@@ -64,11 +66,27 @@ class FinanceRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }.distinctUntilChanged()
 
+    private suspend fun awaitWriteOfflineSafe(task: Task<*>) {
+        // Firestore persists mutations to local disk cache immediately and syncs to the cloud
+        // automatically once internet returns; bounding await lets offline saves finish instantly
+        // without cancelling the underlying Firestore Task.
+        withTimeoutOrNull(OFFLINE_WRITE_AWAIT_TIMEOUT_MS) {
+            task.await()
+        }
+    }
+
     suspend fun ensureValidAuthToken(forceRefresh: Boolean = false): Boolean {
         val user = auth.currentUser ?: return false
         return try {
-            user.getIdToken(forceRefresh).await()
-            true
+            val tokenResult = withTimeoutOrNull(AUTH_TOKEN_TIMEOUT_MS) {
+                user.getIdToken(forceRefresh).await()
+            }
+            if (tokenResult != null) {
+                true
+            } else {
+                // Offline or slow network: allow Firestore to serve cached session immediately
+                withTimeoutOrNull(1_200L) { user.getIdToken(false).await() } != null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -254,13 +272,17 @@ class FinanceRepository(
             val uid = requireUserId()
             check(uid == userId) { "Authenticated UID mismatch." }
             val collectionRef = db.collection("users").document(uid).collection("categories")
-            val existing = collectionRef.limit(1).get().await()
+            val existing = withTimeoutOrNull(OFFLINE_READ_AWAIT_TIMEOUT_MS) {
+                collectionRef.limit(1).get().await()
+            } ?: return Result.failure(IllegalStateException("Offline: category seed deferred"))
             if (!existing.isEmpty) {
                 val missingBatch = db.batch()
                 var hasMissing = false
                 DefaultCategories.debtSystemDefaults.forEach { seed ->
                     val docRef = collectionRef.document(seed.id)
-                    val snap = docRef.get().await()
+                    val snap = withTimeoutOrNull(OFFLINE_READ_AWAIT_TIMEOUT_MS) {
+                        docRef.get().await()
+                    } ?: return Result.failure(IllegalStateException("Offline: category seed deferred"))
                     if (!snap.exists()) {
                         val payload = mapOf(
                             "userId" to uid,
@@ -277,7 +299,7 @@ class FinanceRepository(
                     }
                 }
                 if (hasMissing) {
-                    missingBatch.commit().await()
+                    awaitWriteOfflineSafe(missingBatch.commit())
                 }
                 return Result.success(Unit)
             }
@@ -296,7 +318,7 @@ class FinanceRepository(
                 )
                 batch.set(docRef, payload)
             }
-            batch.commit().await()
+            awaitWriteOfflineSafe(batch.commit())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -349,7 +371,7 @@ class FinanceRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            awaitWriteOfflineSafe(docRef.set(payload))
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -399,7 +421,7 @@ class FinanceRepository(
                 "remark" to cleanRemark,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.update(updates).await()
+            awaitWriteOfflineSafe(docRef.update(updates))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -417,7 +439,7 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("transactions").document(transactionId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -452,7 +474,7 @@ class FinanceRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            awaitWriteOfflineSafe(docRef.set(payload))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -480,15 +502,17 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("categories").document(categoryId)
             docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "name" to cleanName,
-                    "type" to type.name,
-                    "iconKey" to cleanIcon,
-                    "colorHex" to colorHex,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.update(
+                    mapOf(
+                        "name" to cleanName,
+                        "type" to type.name,
+                        "iconKey" to cleanIcon,
+                        "colorHex" to colorHex,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -506,7 +530,7 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("categories").document(categoryId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -533,24 +557,28 @@ class FinanceRepository(
                 .collection("savingsTargets").document(yearMonth)
             docPath = docRef.path
             if (existsAlready) {
-                docRef.update(
-                    mapOf(
-                        "targetAmountPaise" to targetAmountPaise,
-                        "note" to cleanNote,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitWriteOfflineSafe(
+                    docRef.update(
+                        mapOf(
+                            "targetAmountPaise" to targetAmountPaise,
+                            "note" to cleanNote,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "yearMonth" to yearMonth,
-                        "targetAmountPaise" to targetAmountPaise,
-                        "note" to cleanNote,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitWriteOfflineSafe(
+                    docRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "yearMonth" to yearMonth,
+                            "targetAmountPaise" to targetAmountPaise,
+                            "note" to cleanNote,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -585,18 +613,20 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("savingsEntries").document()
             docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "title" to cleanTitle,
-                    "amountPaise" to amountPaise,
-                    "dateKey" to dateKey,
-                    "timestampMillis" to timestampMillis,
-                    "note" to cleanNote,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "title" to cleanTitle,
+                        "amountPaise" to amountPaise,
+                        "dateKey" to dateKey,
+                        "timestampMillis" to timestampMillis,
+                        "note" to cleanNote,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -614,7 +644,7 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("savingsEntries").document(entryId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -653,22 +683,24 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("debtEntries").document()
             docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "type" to type.name,
-                    "personName" to cleanPerson,
-                    "amountPaise" to amountPaise,
-                    "paidPaise" to paidPaise,
-                    "status" to status.name,
-                    "dateKey" to dateKey,
-                    "dueDateKey" to cleanDue,
-                    "timestampMillis" to timestampMillis,
-                    "note" to cleanNote,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "type" to type.name,
+                        "personName" to cleanPerson,
+                        "amountPaise" to amountPaise,
+                        "paidPaise" to paidPaise,
+                        "status" to status.name,
+                        "dateKey" to dateKey,
+                        "dueDateKey" to cleanDue,
+                        "timestampMillis" to timestampMillis,
+                        "note" to cleanNote,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -709,20 +741,22 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("debtEntries").document(entryId)
             docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "type" to type.name,
-                    "personName" to cleanPerson,
-                    "amountPaise" to amountPaise,
-                    "paidPaise" to paidPaise,
-                    "status" to status.name,
-                    "dateKey" to dateKey,
-                    "dueDateKey" to cleanDue,
-                    "timestampMillis" to timestampMillis,
-                    "note" to cleanNote,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.update(
+                    mapOf(
+                        "type" to type.name,
+                        "personName" to cleanPerson,
+                        "amountPaise" to amountPaise,
+                        "paidPaise" to paidPaise,
+                        "status" to status.name,
+                        "dateKey" to dateKey,
+                        "dueDateKey" to cleanDue,
+                        "timestampMillis" to timestampMillis,
+                        "note" to cleanNote,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -748,13 +782,15 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("debtEntries").document(entryId)
             docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "paidPaise" to clampedPaid,
-                    "status" to status.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.update(
+                    mapOf(
+                        "paidPaise" to clampedPaid,
+                        "status" to status.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -772,7 +808,7 @@ class FinanceRepository(
             val docRef = db.collection("users").document(uid)
                 .collection("debtEntries").document(entryId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -813,22 +849,24 @@ class FinanceRepository(
 
             val docRef = db.collection("users").document(uid).collection("notes").document()
             docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "title" to cleanTitle,
-                    "content" to cleanContent,
-                    "pinned" to pinned,
-                    "completed" to completed,
-                    "reminderEnabled" to reminderEnabled,
-                    "reminderAtMillis" to cleanReminderMillis,
-                    "reminderDateKey" to cleanDate,
-                    "reminderTimeText" to cleanTime,
-                    "updatedMillis" to updatedMillis,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "title" to cleanTitle,
+                        "content" to cleanContent,
+                        "pinned" to pinned,
+                        "completed" to completed,
+                        "reminderEnabled" to reminderEnabled,
+                        "reminderAtMillis" to cleanReminderMillis,
+                        "reminderDateKey" to cleanDate,
+                        "reminderTimeText" to cleanTime,
+                        "updatedMillis" to updatedMillis,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -871,20 +909,22 @@ class FinanceRepository(
 
             val docRef = db.collection("users").document(uid).collection("notes").document(noteId)
             docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "title" to cleanTitle,
-                    "content" to cleanContent,
-                    "pinned" to pinned,
-                    "completed" to completed,
-                    "reminderEnabled" to reminderEnabled,
-                    "reminderAtMillis" to cleanReminderMillis,
-                    "reminderDateKey" to cleanDate,
-                    "reminderTimeText" to cleanTime,
-                    "updatedMillis" to updatedMillis,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "content" to cleanContent,
+                        "pinned" to pinned,
+                        "completed" to completed,
+                        "reminderEnabled" to reminderEnabled,
+                        "reminderAtMillis" to cleanReminderMillis,
+                        "reminderDateKey" to cleanDate,
+                        "reminderTimeText" to cleanTime,
+                        "updatedMillis" to updatedMillis,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -901,7 +941,7 @@ class FinanceRepository(
             require(noteId.isNotBlank()) { "અમાન્ય નોંધ ID" }
             val docRef = db.collection("users").document(uid).collection("notes").document(noteId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -938,22 +978,24 @@ class FinanceRepository(
 
             val docRef = db.collection("users").document(uid).collection("tasks").document()
             docPath = docRef.path
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "title" to cleanTitle,
-                    "description" to cleanDescription,
-                    "priority" to priority.name,
-                    "completed" to completed,
-                    "dueDateKey" to cleanDate,
-                    "dueTimeText" to cleanTime,
-                    "dueAtMillis" to dueAtMillis,
-                    "reminderEnabled" to reminderEnabled,
-                    "updatedMillis" to updatedMillis,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "title" to cleanTitle,
+                        "description" to cleanDescription,
+                        "priority" to priority.name,
+                        "completed" to completed,
+                        "dueDateKey" to cleanDate,
+                        "dueTimeText" to cleanTime,
+                        "dueAtMillis" to dueAtMillis,
+                        "reminderEnabled" to reminderEnabled,
+                        "updatedMillis" to updatedMillis,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -992,20 +1034,22 @@ class FinanceRepository(
 
             val docRef = db.collection("users").document(uid).collection("tasks").document(taskId)
             docPath = docRef.path
-            docRef.update(
-                mapOf(
-                    "title" to cleanTitle,
-                    "description" to cleanDescription,
-                    "priority" to priority.name,
-                    "completed" to completed,
-                    "dueDateKey" to cleanDate,
-                    "dueTimeText" to cleanTime,
-                    "dueAtMillis" to dueAtMillis,
-                    "reminderEnabled" to reminderEnabled,
-                    "updatedMillis" to updatedMillis,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitWriteOfflineSafe(
+                docRef.update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "description" to cleanDescription,
+                        "priority" to priority.name,
+                        "completed" to completed,
+                        "dueDateKey" to cleanDate,
+                        "dueTimeText" to cleanTime,
+                        "dueAtMillis" to dueAtMillis,
+                        "reminderEnabled" to reminderEnabled,
+                        "updatedMillis" to updatedMillis,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1022,7 +1066,7 @@ class FinanceRepository(
             require(taskId.isNotBlank()) { "અમાન્ય ટાસ્ક ID" }
             val docRef = db.collection("users").document(uid).collection("tasks").document(taskId)
             docPath = docRef.path
-            docRef.delete().await()
+            awaitWriteOfflineSafe(docRef.delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1030,5 +1074,11 @@ class FinanceRepository(
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val OFFLINE_WRITE_AWAIT_TIMEOUT_MS = 1_800L
+        const val OFFLINE_READ_AWAIT_TIMEOUT_MS = 2_500L
+        const val AUTH_TOKEN_TIMEOUT_MS = 3_000L
     }
 }

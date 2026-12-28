@@ -593,7 +593,12 @@ fun DashboardScreen(
                 )
                 ToolRowItem(
                     title = "Google Sheet સિંક",
-                    subtitle = if (sheetSyncConfig.isConfigured) "કનેક્ટેડ" else "સેટઅપ કરો",
+                    subtitle = when {
+                        sheetSyncConfig.isConfigured && sheetSyncConfig.pendingCount > 0 ->
+                            "કનેક્ટેડ • ${sheetSyncConfig.pendingCount} ઓફલાઇન બાકી"
+                        sheetSyncConfig.isConfigured -> "કનેક્ટેડ"
+                        else -> "સેટઅપ કરો"
+                    },
                     icon = Icons.Filled.TableChart,
                     tint = financeColors.income,
                     onClick = {
