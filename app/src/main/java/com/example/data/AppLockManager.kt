@@ -59,10 +59,15 @@ data class AppLockConfig(
     val wallpaperPath: String = "",
     val wallpaperVersion: Long = 0L,
     val wallpaperDimAlpha: Float = DEFAULT_WALLPAPER_DIM,
+    val customIconPath: String = "",
+    val customIconVersion: Long = 0L,
     val isLoaded: Boolean = false
 ) {
     val hasWallpaper: Boolean
         get() = wallpaperPath.isNotBlank()
+
+    val hasCustomIcon: Boolean
+        get() = customIconPath.isNotBlank()
 
     companion object {
         const val DEFAULT_GREETING_NAME = "Mr. Nakul"
@@ -85,6 +90,8 @@ class AppLockManager(private val context: Context) {
         val WALLPAPER_PATH = stringPreferencesKey("wallpaper_path")
         val WALLPAPER_VERSION = longPreferencesKey("wallpaper_version")
         val WALLPAPER_DIM_ALPHA = floatPreferencesKey("wallpaper_dim_alpha")
+        val CUSTOM_ICON_PATH = stringPreferencesKey("custom_icon_path")
+        val CUSTOM_ICON_VERSION = longPreferencesKey("custom_icon_version")
     }
 
     val configFlow: Flow<AppLockConfig> = context.appLockDataStore.data.map { prefs ->
@@ -105,6 +112,8 @@ class AppLockManager(private val context: Context) {
             wallpaperVersion = prefs[Keys.WALLPAPER_VERSION] ?: 0L,
             wallpaperDimAlpha = (prefs[Keys.WALLPAPER_DIM_ALPHA]
                 ?: AppLockConfig.DEFAULT_WALLPAPER_DIM).coerceIn(0.25f, 0.85f),
+            customIconPath = prefs[Keys.CUSTOM_ICON_PATH].orEmpty(),
+            customIconVersion = prefs[Keys.CUSTOM_ICON_VERSION] ?: 0L,
             isLoaded = true
         )
     }
@@ -209,6 +218,20 @@ class AppLockManager(private val context: Context) {
     suspend fun updateWallpaperDim(alpha: Float) {
         context.appLockDataStore.edit { prefs ->
             prefs[Keys.WALLPAPER_DIM_ALPHA] = alpha.coerceIn(0.25f, 0.85f)
+        }
+    }
+
+    suspend fun updateCustomIcon(path: String, version: Long) {
+        context.appLockDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_ICON_PATH] = path
+            prefs[Keys.CUSTOM_ICON_VERSION] = version
+        }
+    }
+
+    suspend fun clearCustomIcon() {
+        context.appLockDataStore.edit { prefs ->
+            prefs.remove(Keys.CUSTOM_ICON_PATH)
+            prefs.remove(Keys.CUSTOM_ICON_VERSION)
         }
     }
 

@@ -15,6 +15,13 @@ val GujaratiDisplayFontFamily = FontFamily(
     Font(R.font.noto_sans_gujarati, FontWeight.Bold)
 )
 
+val SuvicharSerifFontFamily = FontFamily(
+    Font(R.font.noto_serif_gujarati, FontWeight.Normal),
+    Font(R.font.noto_serif_gujarati, FontWeight.Medium),
+    Font(R.font.noto_serif_gujarati, FontWeight.SemiBold),
+    Font(R.font.noto_serif_gujarati, FontWeight.Bold)
+)
+
 val NumericFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),

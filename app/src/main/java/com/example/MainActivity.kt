@@ -103,6 +103,7 @@ import com.example.model.TransactionType
 import com.example.model.UiState
 import com.example.reminder.NoteReminderScheduler
 import com.example.reminder.ReminderReceiver
+import com.example.reminder.SuvicharScheduler
 import com.example.ui.components.AppLockSettingsSheet
 import com.example.ui.components.DebtFormSheet
 import com.example.ui.components.GoogleSheetsSettingsSheet
@@ -110,6 +111,8 @@ import com.example.ui.components.MandatoryUpdateScreen
 import com.example.ui.components.NoteFormSheet
 import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
+import com.example.ui.components.UnifiedEntryKind
+import com.example.ui.components.UnifiedEntrySheet
 import com.example.ui.screens.AppLockSetupScreen
 import com.example.ui.screens.AppLockUnlockScreen
 import com.example.ui.screens.CategoriesScreen
@@ -126,11 +129,16 @@ import com.example.ui.theme.PersonalFinanceTheme
 import com.example.util.AppUpdateCheckState
 import com.example.util.AppUpdateHelper
 import com.example.util.AppWallpaperState
+import com.example.util.CustomIconHelper
 import com.example.util.CustomWallpaperBackground
 import com.example.util.DailyThoughts
 import com.example.util.LocalAppWallpaper
 import com.example.util.RemoteApkInfo
+import com.example.util.SuvicharStore
 import com.example.util.WallpaperHelper
+import com.example.widget.SuvicharWidgetProvider
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -161,6 +169,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SuvicharScheduler.scheduleIfEnabled(applicationContext)
         pendingOpenScreen.value = intent?.getStringExtra(ReminderReceiver.EXTRA_OPEN_SCREEN)
         setContent {
             val appLockManager = remember(applicationContext) {
@@ -477,6 +486,8 @@ fun FinanceAppShell(
     var showTransactionSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
+    var showUnifiedEntrySheet by remember { mutableStateOf(false) }
+    var unifiedEntryInitialKind by remember { mutableStateOf(UnifiedEntryKind.EXPENSE) }
     var showDebtFormSheet by remember { mutableStateOf(false) }
     var debtInitialType by remember { mutableStateOf(DebtType.PAYABLE) }
     var editingDebtEntry by remember { mutableStateOf<DebtEntry?>(null) }
@@ -486,6 +497,40 @@ fun FinanceAppShell(
     var editingTaskEntry by remember { mutableStateOf<TaskEntry?>(null) }
     var showSheetSettings by remember { mutableStateOf(false) }
     var showLockSettings by remember { mutableStateOf(false) }
+    var isSuvichar10mEnabled by remember { mutableStateOf(SuvicharStore.isPeriodicEnabled(context)) }
+    var suvicharIndex by remember { mutableIntStateOf(SuvicharStore.currentIndex(context)) }
+    var suvicharProgress by remember {
+        mutableStateOf(
+            SuvicharStore.currentProgress(context).let { (p, t) -> "$p / $t" }
+        )
+    }
+
+    val advanceSuvichar: () -> Unit = {
+        suvicharIndex = SuvicharStore.nextIndex(context)
+        val (p, t) = SuvicharStore.currentProgress(context)
+        suvicharProgress = "$p / $t"
+        SuvicharWidgetProvider.updateAllWidgets(context)
+    }
+
+    DisposableEffect(context) {
+        val unlockReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_USER_PRESENT && ctx != null) {
+                    SuvicharStore.nextIndex(ctx)
+                    SuvicharWidgetProvider.updateAllWidgets(ctx)
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(unlockReceiver, filter)
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(unlockReceiver) }
+        }
+    }
 
     LaunchedEffect(openScreenRequest) {
         when (openScreenRequest) {
@@ -549,6 +594,43 @@ fun FinanceAppShell(
         } catch (_: Exception) {
             try {
                 wallpaperDocumentFallbackLauncher.launch(arrayOf("image/*"))
+            } catch (_: Exception) {
+                onWallpaperPickerFinished()
+                Toast.makeText(context, "ફોટો પિકર ખોલી શકાયું નહીં.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val handleSelectedCustomIconUri: (android.net.Uri?) -> Unit = { uri ->
+        onWallpaperPickerFinished()
+        if (uri != null) {
+            val activityContext = context.findActivity() ?: context
+            scope.launch {
+                val res = CustomIconHelper.saveCustomIconFromUri(activityContext, uri)
+                res.onSuccess { (path, version) ->
+                    appLockManager.updateCustomIcon(path, version)
+                    snackbarHostState.showSnackbar("તમારો કસ્ટમ ફોટો આઇકોન સેટ થઈ ગયો!")
+                }.onFailure { err ->
+                    Toast.makeText(context, err.localizedMessage ?: "ફોટો ખોલી શકાયો નહીં.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    val customIconPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> handleSelectedCustomIconUri(uri) }
+    val customIconDocFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> handleSelectedCustomIconUri(uri) }
+    val launchCustomIconPicker: () -> Unit = {
+        onWallpaperPickerStarted()
+        try {
+            customIconPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: Exception) {
+            try {
+                customIconDocFallbackLauncher.launch(arrayOf("image/*"))
             } catch (_: Exception) {
                 onWallpaperPickerFinished()
                 Toast.makeText(context, "ફોટો પિકર ખોલી શકાયું નહીં.", Toast.LENGTH_SHORT).show()
@@ -672,9 +754,8 @@ fun FinanceAppShell(
                 } else if (currentTab == FinanceTab.HOME || currentTab == FinanceTab.HISTORY) {
                     FloatingActionButton(
                         onClick = {
-                            editingTransaction = null
-                            sheetInitialType = TransactionType.EXPENSE
-                            showTransactionSheet = true
+                            unifiedEntryInitialKind = UnifiedEntryKind.EXPENSE
+                            showUnifiedEntrySheet = true
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -682,7 +763,7 @@ fun FinanceAppShell(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.action_add_expense)
+                            contentDescription = "નવી એન્ટ્રી કરો"
                         )
                     }
                 }
@@ -772,14 +853,13 @@ fun FinanceAppShell(
                 }
 
                 var isPullRefreshing by remember { mutableStateOf(false) }
-                var thoughtIndex by rememberSaveable { mutableIntStateOf(DailyThoughts.initialIndex()) }
 
                 PullToRefreshBox(
                     isRefreshing = isPullRefreshing,
                     onRefresh = {
                         if (!isPullRefreshing) {
                             isPullRefreshing = true
-                            thoughtIndex = DailyThoughts.nextIndex(thoughtIndex)
+                            advanceSuvichar()
                             scope.launch {
                                 viewModel.retry()
                                 onRefreshUpdate()
@@ -871,6 +951,47 @@ fun FinanceAppShell(
                                         snackbarHostState.showSnackbar("ફોટો વોલપેપર હટાવી દેવામાં આવ્યો")
                                     },
                                     onWallpaperDimChanged = { alpha -> appLockManager.updateWallpaperDim(alpha) },
+                                    onPickCustomIcon = launchCustomIconPicker,
+                                    onRemoveCustomIcon = {
+                                        CustomIconHelper.deleteCustomIcon(lockConfig.customIconPath)
+                                        appLockManager.clearCustomIcon()
+                                        snackbarHostState.showSnackbar("કસ્ટમ આઇકોન હટાવી દેવામાં આવ્યો")
+                                    },
+                                    onPinCustomIconShortcut = {
+                                        val res = CustomIconHelper.pinCustomHomeShortcut(
+                                            context = context,
+                                            iconPath = lockConfig.customIconPath,
+                                            customLabel = context.getString(R.string.app_name)
+                                        )
+                                        scope.launch {
+                                            res.onSuccess { msg -> snackbarHostState.showSnackbar(msg) }
+                                                .onFailure { err -> snackbarHostState.showSnackbar(err.localizedMessage ?: "શોર્ટકટ બન્યો નહીં.") }
+                                        }
+                                    },
+                                    isSuvichar10mEnabled = isSuvichar10mEnabled,
+                                    onSuvichar10mToggled = { enabled ->
+                                        isSuvichar10mEnabled = enabled
+                                        SuvicharScheduler.setEnabled(context, enabled)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (enabled) "દર 10 મિનિટે નવો સુવિચાર ચાલુ થઈ ગયો!" else "સુવિચાર એલર્ટ બંધ કરાયું."
+                                            )
+                                        }
+                                    },
+                                    onSendSuvicharNow = {
+                                        SuvicharScheduler.sendNow(context)
+                                        suvicharIndex = SuvicharStore.currentIndex(context)
+                                        val (p, t) = SuvicharStore.currentProgress(context)
+                                        suvicharProgress = "$p / $t"
+                                    },
+                                    onPinSuvicharWidget = {
+                                        val ok = SuvicharWidgetProvider.requestPinWidget(context)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (ok) "હોમ સ્ક્રીન પર સુવિચાર વિજેટ ઉમેરવા વિનંતી મોકલી!" else "હોમ સ્ક્રીન પર લાંબો સમય દબાવી Widgets માંથી 'આજનો સુવિચાર' ઉમેરો."
+                                            )
+                                        }
+                                    },
                                     onNotificationsToggled = { enabled ->
                                         appLockManager.updateNotificationsEnabled(enabled)
                                         viewModel.setGlobalRemindersEnabled(enabled)
@@ -945,6 +1066,13 @@ fun FinanceAppShell(
                                         state = data,
                                         userDisplayName = userDisplayName,
                                         sheetSyncConfig = sheetSyncConfig,
+                                        customIconPath = lockConfig.customIconPath,
+                                        customIconVersion = lockConfig.customIconVersion,
+                                        suvicharProgressText = suvicharProgress,
+                                        onOpenUnifiedEntry = { kind ->
+                                            unifiedEntryInitialKind = kind
+                                            showUnifiedEntrySheet = true
+                                        },
                                         onAddIncome = {
                                             editingTransaction = null
                                             sheetInitialType = TransactionType.INCOME
@@ -1006,10 +1134,8 @@ fun FinanceAppShell(
                                         availableUpdate = availableUpdate,
                                         onInstallUpdate = onInstallUpdate,
                                         onDismissUpdate = onDismissUpdate,
-                                        dailyThought = DailyThoughts.getAt(thoughtIndex),
-                                        onNextThought = {
-                                            thoughtIndex = DailyThoughts.nextIndex(thoughtIndex)
-                                        },
+                                        dailyThought = DailyThoughts.getAt(suvicharIndex),
+                                        onNextThought = advanceSuvichar,
                                         onOpenLockSettings = {
                                             showLockSettings = true
                                         },
@@ -1103,6 +1229,44 @@ fun FinanceAppShell(
                                         onDeleteCategory = viewModel::deleteCategory
                                     )
                                 }
+                            }
+
+                            if (showUnifiedEntrySheet) {
+                                UnifiedEntrySheet(
+                                    initialKind = unifiedEntryInitialKind,
+                                    categories = data.categories,
+                                    debtEntries = data.debtEntries,
+                                    isSaving = isSaving,
+                                    onDismiss = { showUnifiedEntrySheet = false },
+                                    onSaveTransaction = { code, type, paise, cat, mode, dKey, tText, rem, linkedDebt ->
+                                        viewModel.saveTransaction(
+                                            editingId = null,
+                                            transactionCode = code,
+                                            type = type,
+                                            amountPaise = paise,
+                                            category = cat,
+                                            paymentMode = mode,
+                                            dateKey = dKey,
+                                            timeText = tText,
+                                            remark = rem,
+                                            linkedDebtEntry = linkedDebt,
+                                            onComplete = { showUnifiedEntrySheet = false }
+                                        )
+                                    },
+                                    onSaveDebt = { dType, personName, amountPaise, paidPaise, dKey, dueKey, note ->
+                                        viewModel.saveDebtEntry(
+                                            editingId = null,
+                                            type = dType,
+                                            personName = personName,
+                                            amountPaise = amountPaise,
+                                            paidPaise = paidPaise,
+                                            dateKey = dKey,
+                                            dueDateKey = dueKey,
+                                            note = note,
+                                            onComplete = { showUnifiedEntrySheet = false }
+                                        )
+                                    }
+                                )
                             }
 
                             if (showTransactionSheet) {

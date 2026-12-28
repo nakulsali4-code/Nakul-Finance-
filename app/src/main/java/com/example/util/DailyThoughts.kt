@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.content.Context
 import kotlin.random.Random
 
 data class DailyThought(
@@ -7,44 +8,17 @@ data class DailyThought(
     val author: String = ""
 )
 
+/**
+ * 525+ unique Gujarati suvichar quotes with a persistent shuffle-bag rotation
+ * so no quote repeats until every quote in the collection has been shown.
+ */
 object DailyThoughts {
-    val quotes: List<DailyThought> = listOf(
-        DailyThought("જે વ્યક્તિ નાની-નાની બચત કરે છે, તે મોટા સપના સરળતાથી પૂરા કરે છે."),
-        DailyThought("સફળતા એક દિવસમાં નથી મળતી, પણ દરરોજની મહેનતથી ચોક્કસ મળે છે."),
-        DailyThought("ખર્ચ કરતા પહેલા વિચારો — જરૂરિયાત છે કે ફક્ત ઇચ્છા?"),
-        DailyThought("સમય અને પૈસાનો સાચો ઉપયોગ કરનાર ક્યારેય પાછો નથી પડતો."),
-        DailyThought("નાના પગલાં પણ જો દરરોજ ભરો, તો મંઝિલ દૂર નથી."),
-        DailyThought("આજની શિસ્ત આવતીકાલની આઝાદી બને છે."),
-        DailyThought("સકારાત્મક વિચાર સાથે શરૂ થયેલો દિવસ હંમેશા સુંદર જાય છે."),
-        DailyThought("કમાણી કરતા બચત મહત્વની છે — એ જ મુશ્કેલીના સમયે સાથ આપે છે."),
-        DailyThought("ધૈર્ય એ સૌથી મોટી તાકાત છે, જે શાંત રહીને જીત અપાવે છે."),
-        DailyThought("તમારા આજના નિર્ણયો તમારું આવતીકાલનું ભવિષ્ય ઘડે છે."),
-        DailyThought("જેમણે હાર ન માની, તેમણે એક દિવસ ઇતિહાસ રચ્યો."),
-        DailyThought("સપના એ નથી જે ઊંઘમાં આવે, સપના એ છે જે ઊંઘવા ન દે.", "ડો. એ.પી.જે. અબ્દુલ કલામ"),
-        DailyThought("જો રસ્તો મુશ્કેલ લાગે, તો સમજી લો તમે સાચી દિશામાં આગળ વધી રહ્યા છો."),
-        DailyThought("બીજા સાથે સરખામણી કરવાને બદલે ગઈકાલના તમારા કરતા બહેતર બનો."),
-        DailyThought("મહેનતનું ફળ મોડું જરૂર મળે, પણ મીઠું અને પાકું મળે છે."),
-        DailyThought("એક રૂપિયો બચાવવો એટલે એક રૂપિયો કમાવવો."),
-        DailyThought("હિંમત રાખો, દરેક મોટી શરૂઆત નાના પ્રયાસથી જ થાય છે."),
-        DailyThought("જે કામ આજે થઈ શકે, તેને ક્યારેય કાલ પર ન ટાળો."),
-        DailyThought("મન શાંત હોય ત્યારે લેવાયેલા નિર્ણયો હંમેશા સાચા પડે છે."),
-        DailyThought("તમારો આત્મવિશ્વાસ જ તમારી સૌથી મોટી મૂડી છે."),
-        DailyThought("હંમેશા શીખતા રહો — જ્ઞાન ક્યારેય વ્યર્થ જતું નથી."),
-        DailyThought("સારા સમયની રાહ ન જુઓ, તમારા પ્રયાસથી સમયને સારો બનાવો."),
-        DailyThought("જેટલો ખર્ચ આવકથી ઓછો, એટલું મન વધારે શાંત."),
-        DailyThought("દરેક નવી સવાર નવી તક લઈને આવે છે, તેને હસીને વધાવો."),
-        DailyThought("નાની ખુશીઓની કદર કરો, જીવન આપોઆપ સુંદર બની જશે."),
-        DailyThought("સત્ય અને પ્રામાણિકતાથી કમાયેલો પૈસો હંમેશા સુખ આપે છે."),
-        DailyThought("તમારા લક્ષ્ય પર ધ્યાન રાખો, અડચણો આપોઆપ દૂર થઈ જશે."),
-        DailyThought("મહેનત, ધૈર્ય અને શ્રદ્ધા — આ ત્રણ સફળતાની ચાવી છે."),
-        DailyThought("આજે જે તકલીફ છે, તે આવતીકાલની તમારી તાકાત બનશે."),
-        DailyThought("પૈસા તમારા ગુલામ હોવા જોઈએ, માલિક નહીં."),
-        DailyThought("એક સારો વિચાર આખા દિવસની દિશા બદલી શકે છે."),
-        DailyThought("તમારા પરિવારનું હાસ્ય એ જ સાચી સમૃદ્ધિ છે."),
-        DailyThought("નિયમિત હિસાબ રાખવાથી પૈસા ક્યાં જાય છે તે સ્પષ્ટ દેખાય છે."),
-        DailyThought("જો તમે વિશ્વાસ રાખો કે થઈ શકે છે, તો અડધી જીત ત્યાં જ થઈ ગઈ."),
-        DailyThought("સાદગીથી જીવો, ઊંચા વિચાર રાખો અને સતત આગળ વધો.")
-    )
+    val quotes: List<DailyThought> = (
+        SuvicharPart1.quotes + SuvicharPart2.quotes + SuvicharPart3.quotes
+        ).distinctBy { it.text }
+
+    val totalCount: Int
+        get() = quotes.size
 
     fun initialIndex(): Int = Random.nextInt(quotes.size)
 
@@ -60,5 +34,114 @@ object DailyThoughts {
     fun getAt(index: Int): DailyThought {
         val safe = ((index % quotes.size) + quotes.size) % quotes.size
         return quotes[safe]
+    }
+}
+
+/**
+ * Persists a shuffled deck of indices in SharedPreferences so the app,
+ * home screen widget, and 10-minute notification receiver all cycle through
+ * all 500+ quotes without repeating the same quote prematurely.
+ */
+object SuvicharStore {
+    private const val PREFS_NAME = "suvichar_store_prefs"
+    private const val KEY_ORDER = "shuffled_order"
+    private const val KEY_POS = "current_pos"
+    private const val KEY_ENABLED_10M = "suvichar_10m_enabled"
+    private const val KEY_LAST_INDEX = "last_shown_index"
+
+    @Synchronized
+    fun currentIndex(context: Context): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val total = DailyThoughts.totalCount
+        if (total == 0) return 0
+        val order = readOrCreateOrder(prefs, total)
+        val pos = prefs.getInt(KEY_POS, 0).coerceIn(0, order.lastIndex)
+        return order[pos]
+    }
+
+    @Synchronized
+    fun currentThought(context: Context): DailyThought =
+        DailyThoughts.getAt(currentIndex(context))
+
+    @Synchronized
+    fun currentProgress(context: Context): Pair<Int, Int> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val total = DailyThoughts.totalCount
+        if (total == 0) return 1 to 0
+        val pos = prefs.getInt(KEY_POS, 0).coerceIn(0, total - 1)
+        return (pos + 1) to total
+    }
+
+    @Synchronized
+    fun nextIndex(context: Context): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val total = DailyThoughts.totalCount
+        if (total <= 1) return 0
+
+        val currentOrder = readOrCreateOrder(prefs, total)
+        val currentPos = prefs.getInt(KEY_POS, 0).coerceIn(0, currentOrder.lastIndex)
+        val lastShown = currentOrder[currentPos]
+
+        val nextPos = currentPos + 1
+        return if (nextPos < currentOrder.size) {
+            val idx = currentOrder[nextPos]
+            prefs.edit()
+                .putInt(KEY_POS, nextPos)
+                .putInt(KEY_LAST_INDEX, idx)
+                .apply()
+            idx
+        } else {
+            val newOrder = (0 until total).shuffled().toMutableList()
+            if (newOrder.firstOrNull() == lastShown && newOrder.size > 1) {
+                val swapIdx = Random.nextInt(1, newOrder.size)
+                val tmp = newOrder[0]
+                newOrder[0] = newOrder[swapIdx]
+                newOrder[swapIdx] = tmp
+            }
+            val idx = newOrder[0]
+            prefs.edit()
+                .putString(KEY_ORDER, newOrder.joinToString(","))
+                .putInt(KEY_POS, 0)
+                .putInt(KEY_LAST_INDEX, idx)
+                .apply()
+            idx
+        }
+    }
+
+    @Synchronized
+    fun nextThought(context: Context): DailyThought =
+        DailyThoughts.getAt(nextIndex(context))
+
+    fun isPeriodicEnabled(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED_10M, false)
+
+    fun setPeriodicEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ENABLED_10M, enabled)
+            .apply()
+    }
+
+    private fun readOrCreateOrder(
+        prefs: android.content.SharedPreferences,
+        total: Int
+    ): List<Int> {
+        val raw = prefs.getString(KEY_ORDER, null)
+        if (!raw.isNullOrBlank()) {
+            val parsed = raw.split(",").mapNotNull { it.toIntOrNull() }
+            if (parsed.size == total && parsed.all { it in 0 until total }) {
+                return parsed
+            }
+        }
+        val fresh = (0 until total).shuffled()
+        prefs.edit()
+            .putString(KEY_ORDER, fresh.joinToString(","))
+            .putInt(KEY_POS, 0)
+            .putInt(KEY_LAST_INDEX, fresh.firstOrNull() ?: 0)
+            .apply()
+        return fresh
     }
 }

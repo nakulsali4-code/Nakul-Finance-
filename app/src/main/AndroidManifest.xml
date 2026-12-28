@@ -31,6 +31,23 @@
         <receiver
             android:name=".reminder.ReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".reminder.SuvicharNotificationReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.SuvicharWidgetProvider"
+            android:exported="false"
+            android:label="આજનો સુવિચાર">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.aistudio.personalfinance.kxmpzq.ACTION_NEXT_SUVICHAR" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/suvichar_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -98,7 +98,13 @@ import com.example.ui.theme.OceanPrimary
 import com.example.ui.theme.SavingsTeal
 import com.example.ui.theme.SunsetPrimary
 import com.example.util.AppUpdateHelper
+import com.example.util.DailyThoughts
+import com.example.util.rememberCustomAppIcon
 import com.example.util.rememberWallpaperImage
+import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Image
 import kotlinx.coroutines.launch
 
 @Composable
@@ -116,6 +122,13 @@ fun SettingsScreen(
     onPickWallpaper: () -> Unit,
     onRemoveWallpaper: suspend () -> Unit,
     onWallpaperDimChanged: suspend (Float) -> Unit,
+    onPickCustomIcon: () -> Unit = {},
+    onRemoveCustomIcon: suspend () -> Unit = {},
+    onPinCustomIconShortcut: () -> Unit = {},
+    isSuvichar10mEnabled: Boolean = false,
+    onSuvichar10mToggled: (Boolean) -> Unit = {},
+    onSendSuvicharNow: () -> Unit = {},
+    onPinSuvicharWidget: () -> Unit = {},
     onNotificationsToggled: suspend (Boolean) -> Unit,
     onSendTestNotification: () -> Unit,
     onOpenSheetSettings: () -> Unit,
@@ -140,6 +153,15 @@ fun SettingsScreen(
         if (granted) {
             scope.launch { onNotificationsToggled(true) }
             onSendTestNotification()
+        }
+    }
+
+    val suvicharPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onSuvichar10mToggled(true)
+            onSendSuvicharNow()
         }
     }
 
@@ -632,6 +654,208 @@ fun SettingsScreen(
                                         maxLines = 1
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Custom Gallery App Icon & Home Shortcut Section
+            item {
+                val customIconBitmap = rememberCustomAppIcon(
+                    lockConfig.customIconPath,
+                    lockConfig.customIconVersion
+                )
+                SettingsSectionHeader(
+                    title = "કસ્ટમ ઍપ આઇકોન (ગેલેરીમાંથી)",
+                    icon = Icons.Filled.Image
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (customIconBitmap != null) {
+                                Image(
+                                    bitmap = customIconBitmap,
+                                    contentDescription = "કસ્ટમ ઍપ આઇકોન",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                            } else {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.Image,
+                                    tint = financeColors.heroMid
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (lockConfig.hasCustomIcon) "તમારો કસ્ટમ ફોટો આઇકોન સેટ છે" else "તમારો ફોટો ઍપ આઇકોન તરીકે મૂકો",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "આ ફોટો ઍપની અંદર અને હોમ સ્ક્રીન શોર્ટકટ આઇકોન તરીકે દેખાશે.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = onPickCustomIcon,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_pick_custom_icon_btn")
+                            ) {
+                                Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (lockConfig.hasCustomIcon) "ફોટો બદલો" else "ગેલેરીમાંથી ફોટો લો", maxLines = 1)
+                            }
+                            if (lockConfig.hasCustomIcon) {
+                                OutlinedButton(
+                                    onClick = { scope.launch { onRemoveCustomIcon() } },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = financeColors.expense),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("settings_remove_custom_icon_btn")
+                                ) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "હટાવો", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+
+                        if (lockConfig.hasCustomIcon) {
+                            OutlinedButton(
+                                onClick = onPinCustomIconShortcut,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_pin_custom_icon_btn")
+                            ) {
+                                Icon(Icons.Filled.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("હોમ સ્ક્રીન પર આ ફોટો આઇકોન મૂકો")
+                            }
+                        }
+
+                        Text(
+                            text = "નોંધ: Android સુરક્ષા નિયમ મુજબ મૂળ APK આઇકોન રનટાઇમમાં બદલાતો નથી, એટલે આ બટનથી તમારા ફોટાનો અસલી આઇકોન સીધો હોમ સ્ક્રીન પર ઉમેરાશે.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Suvichar Widget & 10-minute Alert Section
+            item {
+                SettingsSectionHeader(
+                    title = "સુવિચાર (${DailyThoughts.totalCount}+) અને વિજેટ",
+                    icon = Icons.Filled.AutoAwesome
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                SettingsIconBadge(
+                                    icon = Icons.Filled.AutoAwesome,
+                                    tint = financeColors.debtAmber
+                                )
+                                Column {
+                                    Text(
+                                        text = "દર 10 મિનિટે નવો સુવિચાર",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${DailyThoughts.totalCount} સુવિચારોમાંથી વારંવાર રિપીટ વગર મોકલશે",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isSuvichar10mEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        suvicharPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSuvichar10mToggled(enabled)
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_suvichar_10m_switch")
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = onPinSuvicharWidget,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_pin_suvichar_widget_btn")
+                            ) {
+                                Icon(Icons.Filled.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("હોમ વિજેટ મૂકો", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        suvicharPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSendSuvicharNow()
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_send_suvichar_now_btn")
+                            ) {
+                                Text("ટેસ્ટ સુવિચાર", maxLines = 1)
                             }
                         }
                     }
