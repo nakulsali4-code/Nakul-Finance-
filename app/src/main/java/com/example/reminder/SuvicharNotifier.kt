@@ -2,6 +2,7 @@ package com.example.reminder
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -33,9 +34,12 @@ class SuvicharNotificationReceiver : BroadcastReceiver() {
 
 object SuvicharScheduler {
     private const val TAG = "SuvicharScheduler"
-    const val CHANNEL_ID = "gujarati_suvichar_screen_on_channel"
+    const val CHANNEL_ID = "gujarati_suvichar_full_channel"
+    private const val LEGACY_SERVICE_CHANNEL_ID = "gujarati_suvichar_service_channel"
+    private const val LEGACY_SCREEN_ON_CHANNEL_ID = "gujarati_suvichar_screen_on_channel"
     private const val REQUEST_CODE = 9910
-    private const val NOTIFICATION_ID = 9911
+    const val NOTIFICATION_ID = 9911
+    const val LEGACY_SERVICE_NOTIFICATION_ID = 9912
 
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -51,15 +55,20 @@ object SuvicharScheduler {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            // Clean up old channels whose cached IMPORTANCE_MIN / VISIBILITY_SECRET caused truncation
+            runCatching { manager.deleteNotificationChannel(LEGACY_SERVICE_CHANNEL_ID) }
+            runCatching { manager.deleteNotificationChannel(LEGACY_SCREEN_ON_CHANNEL_ID) }
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "સુવિચાર (સ્ક્રીન ઓન થતા)",
-                    NotificationManager.IMPORTANCE_DEFAULT
+                    NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "મોબાઇલની સ્ક્રીન ઓન થતા તરત એક નવો પ્રેરણાદાયી ગુજરાતી સુવિચાર"
-                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    description = "મોબાઇલની સ્ક્રીન ઓન થતા તરત આખો પ્રેરણાદાયી ગુજરાતી સુવિચાર"
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     enableVibration(false)
+                    setSound(null, null)
+                    setShowBadge(false)
                 }
                 manager.createNotificationChannel(channel)
             }
@@ -69,8 +78,8 @@ object SuvicharScheduler {
     fun setEnabled(context: Context, enabled: Boolean) {
         val appContext = context.applicationContext
         SuvicharStore.setScreenOnEnabled(appContext, enabled)
-        // Always cancel legacy 10-minute alarm
         cancel(appContext)
+        clearLegacyServiceNotification(appContext)
         if (enabled) {
             SuvicharScreenOnService.start(appContext)
         } else {
@@ -80,12 +89,19 @@ object SuvicharScheduler {
 
     fun scheduleIfEnabled(context: Context) {
         val appContext = context.applicationContext
-        // Always cancel legacy 10-minute alarm
         cancel(appContext)
+        clearLegacyServiceNotification(appContext)
         if (SuvicharStore.isScreenOnEnabled(appContext) && hasNotificationPermission(appContext)) {
             SuvicharScreenOnService.start(appContext)
         } else {
             SuvicharScreenOnService.stop(appContext)
+        }
+    }
+
+    fun clearLegacyServiceNotification(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context.applicationContext)
+                .cancel(LEGACY_SERVICE_NOTIFICATION_ID)
         }
     }
 
@@ -110,25 +126,26 @@ object SuvicharScheduler {
         if (!SuvicharStore.isScreenOnEnabled(appContext)) return
         if (!SuvicharStore.markAndCheckScreenOnCooldown(appContext)) return
         val thought = SuvicharStore.nextThought(appContext)
-        postNotification(appContext, thought)
+        postNotification(appContext, thought, ongoing = true, silentUpdate = false)
         SuvicharWidgetProvider.updateAllWidgets(appContext)
     }
 
     fun sendNow(context: Context) {
         val appContext = context.applicationContext
         val thought = SuvicharStore.nextThought(appContext)
-        postNotification(appContext, thought)
+        val keepOngoing = SuvicharStore.isScreenOnEnabled(appContext)
+        postNotification(appContext, thought, ongoing = keepOngoing, silentUpdate = false)
         SuvicharWidgetProvider.updateAllWidgets(appContext)
     }
 
-    fun postNotification(context: Context, thought: DailyThought) {
+    fun buildNotification(
+        context: Context,
+        thought: DailyThought,
+        ongoing: Boolean = true,
+        silentUpdate: Boolean = false
+    ): Notification {
         val appContext = context.applicationContext
         ensureChannel(appContext)
-
-        if (!hasNotificationPermission(appContext)) {
-            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping suvichar notification.")
-            return
-        }
 
         val (pos, total) = SuvicharStore.currentProgress(appContext)
         val titleText = "✨ આજનો સુવિચાર ($pos/$total)"
@@ -141,44 +158,6 @@ object SuvicharScheduler {
 
         val appIconBitmap = CustomIconHelper.loadNotificationIconBitmap(appContext)
 
-        val compactViews = android.widget.RemoteViews(
-            appContext.packageName,
-            R.layout.notification_suvichar
-        ).apply {
-            if (appIconBitmap != null) {
-                setImageViewBitmap(R.id.notif_suvichar_icon, appIconBitmap)
-            } else {
-                setImageViewResource(R.id.notif_suvichar_icon, R.mipmap.ic_launcher)
-            }
-            setTextViewText(R.id.notif_suvichar_title, titleText)
-            setTextViewText(R.id.notif_suvichar_text, quotedText)
-            if (thought.author.isNotBlank()) {
-                setTextViewText(R.id.notif_suvichar_author, "— ${thought.author}")
-                setViewVisibility(R.id.notif_suvichar_author, android.view.View.VISIBLE)
-            } else {
-                setViewVisibility(R.id.notif_suvichar_author, android.view.View.GONE)
-            }
-        }
-
-        val bigViews = android.widget.RemoteViews(
-            appContext.packageName,
-            R.layout.notification_suvichar_big
-        ).apply {
-            if (appIconBitmap != null) {
-                setImageViewBitmap(R.id.notif_suvichar_big_icon, appIconBitmap)
-            } else {
-                setImageViewResource(R.id.notif_suvichar_big_icon, R.mipmap.ic_launcher)
-            }
-            setTextViewText(R.id.notif_suvichar_big_title, titleText)
-            setTextViewText(R.id.notif_suvichar_big_text, quotedText)
-            if (thought.author.isNotBlank()) {
-                setTextViewText(R.id.notif_suvichar_big_author, "— ${thought.author}")
-                setViewVisibility(R.id.notif_suvichar_big_author, android.view.View.VISIBLE)
-            } else {
-                setViewVisibility(R.id.notif_suvichar_big_author, android.view.View.GONE)
-            }
-        }
-
         val openIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -189,24 +168,52 @@ object SuvicharScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Use native BigTextStyle on a silent IMPORTANCE_HIGH public channel so Android & ColorOS
+        // auto-expand the full untruncated Gujarati Suvichar on the lock screen without tapping.
         val builder = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_suvichar_notif)
             .setContentTitle(titleText)
             .setContentText(fullText)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(compactViews)
-            .setCustomBigContentView(bigViews)
-            .setCustomHeadsUpContentView(bigViews)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(titleText)
+                    .bigText(fullText)
+            )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setOnlyAlertOnce(false)
-            .setAutoCancel(true)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setOnlyAlertOnce(silentUpdate)
             .setContentIntent(contentIntent)
+
         if (appIconBitmap != null) {
             builder.setLargeIcon(appIconBitmap)
         }
-        val notification = builder.build()
+        return builder.build()
+    }
+
+    fun postNotification(
+        context: Context,
+        thought: DailyThought,
+        ongoing: Boolean = SuvicharStore.isScreenOnEnabled(context),
+        silentUpdate: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+        ensureChannel(appContext)
+        clearLegacyServiceNotification(appContext)
+
+        if (!hasNotificationPermission(appContext)) {
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; skipping suvichar notification.")
+            return
+        }
+
+        val notification = buildNotification(
+            context = appContext,
+            thought = thought,
+            ongoing = ongoing,
+            silentUpdate = silentUpdate
+        )
 
         try {
             NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notification)

@@ -1,9 +1,5 @@
 package com.example.reminder
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,25 +9,21 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.example.MainActivity
-import com.example.R
-import com.example.util.CustomIconHelper
 import com.example.util.SuvicharStore
 
 /**
  * Lightweight silent foreground service that listens dynamically for Intent.ACTION_SCREEN_ON
  * (Android blocks manifest registration of ACTION_SCREEN_ON since API 26).
- * Whenever the user wakes/turns on the mobile screen, it delivers one fresh non-repeating
- * Gujarati Suvichar notification on the lock screen and refreshes the home widget.
+ * Uses the exact same notification ID as SuvicharScheduler so the lock screen always displays
+ * the full untruncated Gujarati Suvichar directly — never a truncated service-status banner.
  */
 class SuvicharScreenOnService : Service() {
     private var screenOnReceiver: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
-        startSilentForeground()
+        startSuvicharForeground()
         registerScreenOnReceiver()
     }
 
@@ -40,7 +32,7 @@ class SuvicharScreenOnService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startSilentForeground()
+        startSuvicharForeground()
         if (screenOnReceiver == null) {
             registerScreenOnReceiver()
         }
@@ -54,18 +46,24 @@ class SuvicharScreenOnService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startSilentForeground() {
-        ensureServiceChannel(this)
-        val notification = buildServiceNotification(this)
+    private fun startSuvicharForeground() {
+        SuvicharScheduler.ensureChannel(this)
+        SuvicharScheduler.clearLegacyServiceNotification(this)
+        val notification = SuvicharScheduler.buildNotification(
+            context = this,
+            thought = SuvicharStore.currentThought(this),
+            ongoing = true,
+            silentUpdate = true
+        )
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
-                    SERVICE_NOTIFICATION_ID,
+                    SuvicharScheduler.NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
             } else {
-                startForeground(SERVICE_NOTIFICATION_ID, notification)
+                startForeground(SuvicharScheduler.NOTIFICATION_ID, notification)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Unable to enter foreground for screen-on Suvichar", e)
@@ -105,8 +103,6 @@ class SuvicharScreenOnService : Service() {
 
     companion object {
         private const val TAG = "SuvicharScreenOnSvc"
-        private const val SERVICE_CHANNEL_ID = "gujarati_suvichar_service_channel"
-        private const val SERVICE_NOTIFICATION_ID = 9912
 
         fun start(context: Context) {
             val appContext = context.applicationContext
@@ -128,53 +124,6 @@ class SuvicharScreenOnService : Service() {
             runCatching {
                 appContext.stopService(Intent(appContext, SuvicharScreenOnService::class.java))
             }
-        }
-
-        private fun ensureServiceChannel(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val manager = context.getSystemService(NotificationManager::class.java) ?: return
-                if (manager.getNotificationChannel(SERVICE_CHANNEL_ID) == null) {
-                    val channel = NotificationChannel(
-                        SERVICE_CHANNEL_ID,
-                        "સુવિચાર સ્ક્રીન-ઓન સેવા",
-                        NotificationManager.IMPORTANCE_MIN
-                    ).apply {
-                        description = "મોબાઇલ સ્ક્રીન ઓન થતા સુવિચાર બતાવવા માટેની શાંત બેકગ્રાઉન્ડ સેવા"
-                        setShowBadge(false)
-                        enableVibration(false)
-                        setSound(null, null)
-                        lockscreenVisibility = Notification.VISIBILITY_SECRET
-                    }
-                    manager.createNotificationChannel(channel)
-                }
-            }
-        }
-
-        private fun buildServiceNotification(context: Context): Notification {
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                SERVICE_NOTIFICATION_ID,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val appIconBitmap = CustomIconHelper.loadNotificationIconBitmap(context, 128)
-            val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("સુવિચાર સ્ક્રીન-ઓન સેવા ચાલુ છે")
-                .setContentText("સ્ક્રીન ઓન થતા નવો સુવિચાર આવશે")
-                .setPriority(NotificationCompat.PRIORITY_MIN)
-                .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-                .setOngoing(true)
-                .setSilent(true)
-                .setContentIntent(pendingIntent)
-            if (appIconBitmap != null) {
-                builder.setLargeIcon(appIconBitmap)
-            }
-            return builder.build()
         }
     }
 }
