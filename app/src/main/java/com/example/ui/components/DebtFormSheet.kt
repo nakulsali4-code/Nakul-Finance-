@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.Button
@@ -29,6 +31,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DebtEntry
@@ -116,25 +120,55 @@ fun DebtFormSheet(
         financeColors.creditBlue
     }
 
+    fun submitDebt() {
+        val cleanName = personName.trim()
+        val amountPaise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
+        val paidPaise = if (paidInput.isBlank()) {
+            0L
+        } else {
+            IndianCurrencyFormatter.parseRupeesInputToPaise(paidInput)
+        }
+
+        when {
+            cleanName.isEmpty() -> validationError = "વ્યક્તિ અથવા પાર્ટીનું નામ દાખલ કરો"
+            amountPaise == null || amountPaise <= 0L -> validationError = "માન્ય કુલ રકમ દાખલ કરો"
+            paidPaise == null || paidPaise < 0L -> validationError = "માન્ય ચૂકવેલ રકમ દાખલ કરો"
+            paidPaise > amountPaise -> validationError = "ચૂકવેલ રકમ કુલ રકમથી વધુ ન હોઈ શકે"
+            else -> {
+                onSave(
+                    editingEntry?.id,
+                    debtType,
+                    cleanName,
+                    amountPaise,
+                    paidPaise,
+                    dateKey,
+                    dueDateKey,
+                    note.trim()
+                )
+            }
+        }
+    }
+
     WallpaperModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Sticky Top Header with Save button pinned at the TOP
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.action_cancel)
+                    )
+                }
                 Text(
                     text = if (editingEntry != null) {
                         "${debtType.shortLabel} સુધારો"
@@ -142,15 +176,54 @@ fun DebtFormSheet(
                         stringResource(R.string.debts_add_entry)
                     },
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.action_cancel)
-                    )
+                Button(
+                    onClick = { submitDebt() },
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("debt_form_save_btn")
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_save),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
 
             // Debt Type Switcher: Payable (દેવું - આપવાના) vs Receivable (લેણું - લેવાના)
             Row(
@@ -339,60 +412,6 @@ fun DebtFormSheet(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-
-            Button(
-                onClick = {
-                    val cleanName = personName.trim()
-                    val amountPaise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
-                    val paidPaise = if (paidInput.isBlank()) {
-                        0L
-                    } else {
-                        IndianCurrencyFormatter.parseRupeesInputToPaise(paidInput)
-                    }
-
-                    when {
-                        cleanName.isEmpty() -> validationError = "વ્યક્તિ અથવા પાર્ટીનું નામ દાખલ કરો"
-                        amountPaise == null || amountPaise <= 0L -> validationError = "માન્ય કુલ રકમ દાખલ કરો"
-                        paidPaise == null || paidPaise < 0L -> validationError = "માન્ય ચૂકવેલ રકમ દાખલ કરો"
-                        paidPaise > amountPaise -> validationError = "ચૂકવેલ રકમ કુલ રકમથી વધુ ન હોઈ શકે"
-                        else -> {
-                            onSave(
-                                editingEntry?.id,
-                                debtType,
-                                cleanName,
-                                amountPaise,
-                                paidPaise,
-                                dateKey,
-                                dueDateKey,
-                                note.trim()
-                            )
-                        }
-                    }
-                },
-                enabled = !isSaving,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("debt_form_save_btn")
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp)
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.action_save),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
         }
     }

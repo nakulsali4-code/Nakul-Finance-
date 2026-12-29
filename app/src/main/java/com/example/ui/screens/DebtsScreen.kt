@@ -406,13 +406,45 @@ fun DebtsScreen(
         AlertDialog(
             onDismissRequest = { paymentDialogEntry = null },
             title = {
-                Text(
-                    if (activePayEntry.parsedType == DebtType.PAYABLE) {
-                        "${activePayEntry.personName} ને ચુકવણી નોંધો"
-                    } else {
-                        "${activePayEntry.personName} પાસેથી મળેલ રકમ"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (activePayEntry.parsedType == DebtType.PAYABLE) {
+                            "${activePayEntry.personName} ને ચુકવણી નોંધો"
+                        } else {
+                            "${activePayEntry.personName} પાસેથી મળેલ રકમ"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(partialInput)
+                            when {
+                                paise == null || paise <= 0L -> err = "માન્ય રકમ દાખલ કરો"
+                                paise > activePayEntry.remainingPaise -> {
+                                    err = "રકમ બાકી રકમ (${IndianCurrencyFormatter.formatPaise(activePayEntry.remainingPaise)}) થી વધુ ન હોઈ શકે"
+                                }
+                                else -> {
+                                    onRecordPayment(activePayEntry, paise)
+                                    paymentDialogEntry = null
+                                }
+                            }
+                        },
+                        enabled = !isSaving,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("debt_partial_payment_save_btn")
+                    ) {
+                        Text(stringResource(R.string.action_save), maxLines = 1)
                     }
-                )
+                }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -458,27 +490,7 @@ fun DebtsScreen(
                     }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(partialInput)
-                        when {
-                            paise == null || paise <= 0L -> err = "માન્ય રકમ દાખલ કરો"
-                            paise > activePayEntry.remainingPaise -> {
-                                err = "રકમ બાકી રકમ (${IndianCurrencyFormatter.formatPaise(activePayEntry.remainingPaise)}) થી વધુ ન હોઈ શકે"
-                            }
-                            else -> {
-                                onRecordPayment(activePayEntry, paise)
-                                paymentDialogEntry = null
-                            }
-                        }
-                    },
-                    enabled = !isSaving,
-                    modifier = Modifier.testTag("debt_partial_payment_save_btn")
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { paymentDialogEntry = null }) {
                     Text(stringResource(R.string.action_cancel))

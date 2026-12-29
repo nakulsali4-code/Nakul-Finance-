@@ -94,7 +94,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.auth.BiometricHelper
 import com.example.data.AppLockManager
-import com.example.ui.components.AppUpdateDialog
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
 import com.example.util.CustomWallpaperBackground
@@ -362,7 +361,6 @@ fun AppLockUnlockScreen(
     var failedAttempts by remember { mutableIntStateOf(0) }
     var cooldownSeconds by remember { mutableIntStateOf(0) }
     var showForgotDialog by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
 
     fun triggerBiometric() {
         val activity = BiometricHelper.findFragmentActivity(context) ?: return
@@ -447,6 +445,33 @@ fun AppLockUnlockScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            if (availableUpdate != null) {
+                Button(
+                    onClick = onInstallUpdate,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = financeColors.income,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("lock_unlock_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.update_download_apk),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = primaryColor.copy(alpha = 0.14f),
@@ -641,57 +666,7 @@ fun AppLockUnlockScreen(
                 }
             }
 
-            if (availableUpdate != null) {
-                Button(
-                    onClick = onInstallUpdate,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = financeColors.income,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("lock_unlock_update_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.update_download_apk),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            } else {
-                TextButton(
-                    onClick = { showUpdateDialog = true },
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("lock_unlock_update_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.update_check_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
         }
-    }
-
-    if (showUpdateDialog) {
-        AppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 
     if (showForgotDialog) {
@@ -747,7 +722,6 @@ fun AppLockSetupScreen(
     var showPasswords by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
 
     fun submitSetup() {
         if (isSaving) return
@@ -786,6 +760,33 @@ fun AppLockSetupScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (availableUpdate != null) {
+                Button(
+                    onClick = onInstallUpdate,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = financeColors.income,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("lock_setup_update_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = stringResource(R.string.update_title),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.update_download_apk),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             Surface(
                 shape = CircleShape,
                 color = primaryColor,
@@ -945,59 +946,7 @@ fun AppLockSetupScreen(
                 }
             }
 
-            if (availableUpdate != null) {
-                Button(
-                    onClick = onInstallUpdate,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = financeColors.income,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("lock_setup_update_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = stringResource(R.string.update_title),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.update_download_apk),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { showUpdateDialog = true },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("lock_setup_update_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SystemUpdate,
-                        contentDescription = stringResource(R.string.update_title),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.update_check_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
         }
-    }
-
-    if (showUpdateDialog) {
-        AppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 }
 

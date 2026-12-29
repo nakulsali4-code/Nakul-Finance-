@@ -449,7 +449,45 @@ fun SavingsScreen(
 
         AlertDialog(
             onDismissRequest = { showTargetDialog = false },
-            title = { Text("${FinanceDateUtils.formatMonthYearGujarati(selectedYear, selectedMonth)} બચત લક્ષ્ય") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${FinanceDateUtils.formatMonthYearGujarati(selectedYear, selectedMonth)} બચત લક્ષ્ય",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(targetInput)
+                            if (paise == null || paise <= 0L) {
+                                error = "માન્ય રકમ દાખલ કરો"
+                            } else {
+                                onSaveMonthlyTarget(
+                                    selectedYear,
+                                    selectedMonth,
+                                    paise,
+                                    noteInput,
+                                    currentTarget != null
+                                )
+                                showTargetDialog = false
+                            }
+                        },
+                        enabled = !isSaving,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("savings_target_save_btn")
+                    ) {
+                        Text(stringResource(R.string.action_save), maxLines = 1)
+                    }
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -484,29 +522,7 @@ fun SavingsScreen(
                     }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(targetInput)
-                        if (paise == null || paise <= 0L) {
-                            error = "માન્ય રકમ દાખલ કરો"
-                        } else {
-                            onSaveMonthlyTarget(
-                                selectedYear,
-                                selectedMonth,
-                                paise,
-                                noteInput,
-                                currentTarget != null
-                            )
-                            showTargetDialog = false
-                        }
-                    },
-                    enabled = !isSaving,
-                    modifier = Modifier.testTag("savings_target_save_btn")
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showTargetDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
@@ -523,7 +539,46 @@ fun SavingsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddEntryDialog = false },
-            title = { Text(stringResource(R.string.savings_add_entry)) },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.savings_add_entry),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
+                            when {
+                                titleInput.trim().isEmpty() -> error = "બચતનું નામ દાખલ કરો"
+                                paise == null || paise <= 0L -> error = "માન્ય રકમ દાખલ કરો"
+                                else -> {
+                                    onAddSavingsEntry(
+                                        titleInput.trim(),
+                                        paise,
+                                        FinanceDateUtils.todayDateKey(),
+                                        noteInput.trim()
+                                    )
+                                    showAddEntryDialog = false
+                                }
+                            }
+                        },
+                        enabled = !isSaving,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("savings_entry_save_btn")
+                    ) {
+                        Text(stringResource(R.string.action_save), maxLines = 1)
+                    }
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -572,30 +627,7 @@ fun SavingsScreen(
                     }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
-                        when {
-                            titleInput.trim().isEmpty() -> error = "બચતનું નામ દાખલ કરો"
-                            paise == null || paise <= 0L -> error = "માન્ય રકમ દાખલ કરો"
-                            else -> {
-                                onAddSavingsEntry(
-                                    titleInput.trim(),
-                                    paise,
-                                    FinanceDateUtils.todayDateKey(),
-                                    noteInput.trim()
-                                )
-                                showAddEntryDialog = false
-                            }
-                        }
-                    },
-                    enabled = !isSaving,
-                    modifier = Modifier.testTag("savings_entry_save_btn")
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
+            confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showAddEntryDialog = false }) {
                     Text(stringResource(R.string.action_cancel))

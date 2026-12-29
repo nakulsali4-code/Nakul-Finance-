@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
@@ -35,6 +37,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
@@ -145,25 +149,54 @@ fun NoteFormSheet(
         }
     }
 
+    fun submitNote() {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            validationError = "નોંધનું શીર્ષક દાખલ કરો."
+            return
+        }
+        if (reminderEnabled && !completed) {
+            val triggerMillis = FinanceDateUtils.combineDateAndTimeMillis(
+                reminderDateKey,
+                reminderTimeText
+            )
+            if (triggerMillis <= System.currentTimeMillis()) {
+                validationError = "રિમાઇન્ડર માટે આવનાર સમય (ભવિષ્યનો સમય) પસંદ કરો."
+                return
+            }
+        }
+        onSave(
+            editingNote?.id,
+            cleanTitle,
+            content.trim(),
+            pinned,
+            completed,
+            reminderEnabled,
+            if (reminderEnabled) reminderDateKey else "",
+            if (reminderEnabled) reminderTimeText else ""
+        )
+    }
+
     WallpaperModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Sticky Top Header with Save button pinned at the TOP
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.action_cancel)
+                    )
+                }
                 Text(
                     text = if (editingNote != null) {
                         stringResource(R.string.notes_edit)
@@ -171,15 +204,50 @@ fun NoteFormSheet(
                         stringResource(R.string.notes_add)
                     },
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.action_cancel)
-                    )
+                Button(
+                    onClick = { submitNote() },
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("note_save_btn")
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_save),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
 
             OutlinedTextField(
                 value = title,
@@ -404,53 +472,6 @@ fun NoteFormSheet(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-
-            Button(
-                onClick = {
-                    val cleanTitle = title.trim()
-                    if (cleanTitle.isEmpty()) {
-                        validationError = "નોંધનું શીર્ષક દાખલ કરો."
-                        return@Button
-                    }
-                    if (reminderEnabled && !completed) {
-                        val triggerMillis = FinanceDateUtils.combineDateAndTimeMillis(
-                            reminderDateKey,
-                            reminderTimeText
-                        )
-                        if (triggerMillis <= System.currentTimeMillis()) {
-                            validationError = "રિમાઇન્ડર માટે આવનાર સમય (ભવિષ્યનો સમય) પસંદ કરો."
-                            return@Button
-                        }
-                    }
-                    onSave(
-                        editingNote?.id,
-                        cleanTitle,
-                        content.trim(),
-                        pinned,
-                        completed,
-                        reminderEnabled,
-                        if (reminderEnabled) reminderDateKey else "",
-                        if (reminderEnabled) reminderTimeText else ""
-                    )
-                },
-                enabled = !isSaving,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("note_save_btn")
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("સાચવાય રહ્યું છે…")
-                } else {
-                    Text(stringResource(R.string.action_save))
-                }
             }
         }
     }

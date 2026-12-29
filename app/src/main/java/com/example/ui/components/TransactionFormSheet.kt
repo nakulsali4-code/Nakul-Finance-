@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
@@ -35,12 +37,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import com.example.util.WallpaperModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -180,6 +187,7 @@ fun TransactionFormSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showQuickCategoryDialog by remember { mutableStateOf(false) }
+    var categoryDropdownExpanded by remember { mutableStateOf(false) }
 
     val accentColor = when (txType) {
         TransactionType.INCOME -> financeColors.income
@@ -187,25 +195,72 @@ fun TransactionFormSheet(
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.primary
     }
 
+    fun submitTransaction() {
+        val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
+        if (paise == null || paise <= 0L) {
+            validationError = "કૃપા કરીને માન્ય રકમ (₹) દાખલ કરો"
+        } else if (txType == TransactionType.TRANSFER) {
+            val isBankToCash = transferDirectionId == com.example.model.TransferDirections.BANK_TO_CASH_ID
+            val transferCat = FinanceCategory(
+                id = transferDirectionId,
+                name = if (isBankToCash) {
+                    com.example.model.TransferDirections.BANK_TO_CASH_LABEL
+                } else {
+                    com.example.model.TransferDirections.CASH_TO_BANK_LABEL
+                },
+                type = TransactionType.TRANSFER.name
+            )
+            val mode = if (isBankToCash) PaymentMode.BANK_TRANSFER else PaymentMode.CASH
+            onSave(
+                editingTransaction?.id,
+                transactionCode,
+                TransactionType.TRANSFER,
+                paise,
+                transferCat,
+                mode,
+                dateKey,
+                timeText,
+                remark,
+                null
+            )
+        } else {
+            val selectedCat = filteredCategories.firstOrNull { it.id == selectedCategoryId }
+            if (selectedCat == null) {
+                validationError = "કૃપા કરીને કેટેગરી પસંદ કરો"
+            } else {
+                onSave(
+                    editingTransaction?.id,
+                    transactionCode,
+                    txType,
+                    paise,
+                    selectedCat,
+                    paymentMode,
+                    dateKey,
+                    timeText,
+                    remark,
+                    selectedDebtEntry
+                )
+            }
+        }
+    }
+
     WallpaperModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Sticky Top Header with Save button pinned at the TOP
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "બંધ કરો")
+                }
                 Text(
                     text = when {
                         editingTransaction != null && txType == TransactionType.INCOME ->
@@ -221,14 +276,56 @@ fun TransactionFormSheet(
                         else ->
                             stringResource(R.string.action_add_expense)
                     },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = accentColor
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "બંધ કરો")
+                Button(
+                    onClick = { submitTransaction() },
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = Color.White
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("tx_save_button")
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_save),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
 
             // Switch Income / Expense / Transfer Type
             Row(
@@ -422,47 +519,94 @@ fun TransactionFormSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ExposedDropdownMenuBox(
+                        expanded = categoryDropdownExpanded,
+                        onExpandedChange = { categoryDropdownExpanded = !categoryDropdownExpanded },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        filteredCategories.forEach { cat ->
-                            val isSelected = cat.id == selectedCategoryId
-                            val catColor = Color(cat.colorHex)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedCategoryId = cat.id
-                                    validationError = null
-                                },
-                                label = {
-                                    Text(
-                                        text = cat.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = CategoryIconHelper.iconForKey(cat.iconKey),
-                                        contentDescription = null,
-                                        tint = if (isSelected) Color.White else catColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                border = BorderStroke(
-                                    width = if (isSelected) 0.dp else 1.dp,
-                                    color = if (isSelected) Color.Transparent else catColor.copy(alpha = 0.45f)
-                                ),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = catColor.copy(alpha = 0.14f)
-                                        .compositeOver(MaterialTheme.colorScheme.surface),
-                                    labelColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedContainerColor = catColor,
-                                    selectedLabelColor = Color.White
+                        val selectedColor = selectedCategory?.let { Color(it.colorHex) } ?: accentColor
+                        OutlinedTextField(
+                            value = selectedCategory?.name ?: "કેટેગરી પસંદ કરો",
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.field_category)) },
+                            leadingIcon = if (selectedCategory != null) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(selectedColor.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = CategoryIconHelper.iconForKey(selectedCategory.iconKey),
+                                            contentDescription = null,
+                                            tint = selectedColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("tx_category_dropdown")
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = categoryDropdownExpanded,
+                            onDismissRequest = { categoryDropdownExpanded = false }
+                        ) {
+                            filteredCategories.forEach { cat ->
+                                val isSelected = cat.id == selectedCategoryId
+                                val catColor = Color(cat.colorHex)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = cat.name,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) catColor else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(catColor.copy(alpha = 0.18f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = CategoryIconHelper.iconForKey(cat.iconKey),
+                                                contentDescription = null,
+                                                tint = catColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = catColor,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        selectedCategoryId = cat.id
+                                        validationError = null
+                                        categoryDropdownExpanded = false
+                                    }
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -708,80 +852,6 @@ fun TransactionFormSheet(
                     fontWeight = FontWeight.Medium
                 )
             }
-
-            Button(
-                onClick = {
-                    val paise = IndianCurrencyFormatter.parseRupeesInputToPaise(amountInput)
-                    if (paise == null || paise <= 0L) {
-                        validationError = "કૃપા કરીને માન્ય રકમ (₹) દાખલ કરો"
-                    } else if (txType == TransactionType.TRANSFER) {
-                        val isBankToCash = transferDirectionId == com.example.model.TransferDirections.BANK_TO_CASH_ID
-                        val transferCat = FinanceCategory(
-                            id = transferDirectionId,
-                            name = if (isBankToCash) {
-                                com.example.model.TransferDirections.BANK_TO_CASH_LABEL
-                            } else {
-                                com.example.model.TransferDirections.CASH_TO_BANK_LABEL
-                            },
-                            type = TransactionType.TRANSFER.name
-                        )
-                        val mode = if (isBankToCash) PaymentMode.BANK_TRANSFER else PaymentMode.CASH
-                        onSave(
-                            editingTransaction?.id,
-                            transactionCode,
-                            TransactionType.TRANSFER,
-                            paise,
-                            transferCat,
-                            mode,
-                            dateKey,
-                            timeText,
-                            remark,
-                            null
-                        )
-                    } else {
-                        val selectedCat = filteredCategories.firstOrNull { it.id == selectedCategoryId }
-                        if (selectedCat == null) {
-                            validationError = "કૃપા કરીને કેટેગરી પસંદ કરો"
-                        } else {
-                            onSave(
-                                editingTransaction?.id,
-                                transactionCode,
-                                txType,
-                                paise,
-                                selectedCat,
-                                paymentMode,
-                                dateKey,
-                                timeText,
-                                remark,
-                                selectedDebtEntry
-                            )
-                        }
-                    }
-                },
-                enabled = !isSaving,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("tx_save_button")
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.action_save),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
         }
     }
@@ -883,11 +953,38 @@ fun CategoryEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                text = if (editingCategory == null) stringResource(R.string.categories_add)
-                else stringResource(R.string.categories_edit),
-                style = MaterialTheme.typography.titleLarge
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (editingCategory == null) stringResource(R.string.categories_add)
+                    else stringResource(R.string.categories_edit),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isEmpty()) {
+                            errorText = "કેટેગરીનું નામ દાખલ કરો"
+                        } else {
+                            onSave(editingCategory?.id, trimmed, type, iconKey, colorHex)
+                        }
+                    },
+                    enabled = !isSaving,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("category_save_button")
+                ) {
+                    Text(stringResource(R.string.action_save), maxLines = 1)
+                }
+            }
         },
         text = {
             Column(
@@ -987,22 +1084,7 @@ fun CategoryEditDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = name.trim()
-                    if (trimmed.isEmpty()) {
-                        errorText = "કેટેગરીનું નામ દાખલ કરો"
-                    } else {
-                        onSave(editingCategory?.id, trimmed, type, iconKey, colorHex)
-                    }
-                },
-                enabled = !isSaving,
-                modifier = Modifier.testTag("category_save_button")
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
