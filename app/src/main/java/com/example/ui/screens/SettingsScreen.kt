@@ -116,6 +116,8 @@ fun SettingsScreen(
     onBiometricToggled: suspend (Boolean) -> Unit,
     onThemeModeChanged: suspend (AppThemeMode) -> Unit,
     onColorPaletteChanged: suspend (AppColorPalette) -> Unit,
+    onOpenSectionColors: () -> Unit = {},
+    onFontScaleChanged: suspend (Float) -> Unit = {},
     onPickWallpaper: () -> Unit,
     onRemoveWallpaper: suspend () -> Unit,
     onWallpaperDimChanged: suspend (Float) -> Unit,
@@ -456,6 +458,70 @@ fun SettingsScreen(
                             }
                         }
 
+                        val customColors = lockConfig.customColors
+                        val previewDots = listOf(
+                            customColors.appBackground?.let(::Color) ?: MaterialTheme.colorScheme.background,
+                            customColors.reportsBackground?.let(::Color) ?: financeColors.reportsBackground,
+                            customColors.cardSurface?.let(::Color) ?: MaterialTheme.colorScheme.surface,
+                            customColors.primaryAccent?.let(::Color) ?: MaterialTheme.colorScheme.primary,
+                            customColors.incomeColor?.let(::Color) ?: financeColors.income,
+                            customColors.expenseColor?.let(::Color) ?: financeColors.expense
+                        )
+                        Surface(
+                            onClick = onOpenSectionColors,
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_open_section_colors_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Palette,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "દરેક વિભાગનો રંગ જાતે પસંદ કરો",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        previewDots.forEach { dotColor ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                                        shape = CircleShape
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.ChevronRight,
+                                    contentDescription = "ખોલો",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
                         HorizontalDivider()
 
                         Text(
@@ -499,6 +565,81 @@ fun SettingsScreen(
                                         .testTag("settings_theme_${mode.name.lowercase()}")
                                 )
                             }
+                        }
+
+                        HorizontalDivider()
+
+                        // Persisted App Font Size (word small/large)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val fontPct = (lockConfig.appFontScale * 100f).toInt()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "અક્ષરની સાઇઝ (નાના / મોટા)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "$fontPct%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val presets = listOf(
+                                    "નાના" to 0.90f,
+                                    "સામાન્ય" to 1.00f,
+                                    "મોટા" to 1.12f,
+                                    "બહુ મોટા" to 1.25f
+                                )
+                                presets.forEach { (label, value) ->
+                                    val selected = kotlin.math.abs(lockConfig.appFontScale - value) < 0.03f
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { scope.launch { onFontScaleChanged(value) } },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("settings_font_preset_${(value * 100).toInt()}")
+                                    )
+                                }
+                            }
+                            Slider(
+                                value = lockConfig.appFontScale.coerceIn(
+                                    AppLockConfig.MIN_FONT_SCALE,
+                                    AppLockConfig.MAX_FONT_SCALE
+                                ),
+                                onValueChange = { scale ->
+                                    scope.launch { onFontScaleChanged(scale) }
+                                },
+                                valueRange = AppLockConfig.MIN_FONT_SCALE..AppLockConfig.MAX_FONT_SCALE,
+                                modifier = Modifier.testTag("settings_font_scale_slider")
+                            )
+                            Text(
+                                text = "નમૂનો: ₹12,500 આવક — તમારી સેટ કરેલી સાઇઝ, વોલપેપર અને રંગો નવી અપડેટ પછી પણ એવા જ સાચવાયેલા રહેશે.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
 
                         HorizontalDivider()

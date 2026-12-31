@@ -110,6 +110,7 @@ import com.example.ui.components.GoogleSheetsSettingsSheet
 import com.example.ui.components.MandatoryUpdateScreen
 import com.example.ui.components.NoteFormSheet
 import com.example.ui.components.PersistentSuvicharBanner
+import com.example.ui.components.SectionColorsSheet
 import com.example.ui.components.TaskFormSheet
 import com.example.ui.components.TransactionFormSheet
 import com.example.ui.components.UnifiedEntryKind
@@ -187,7 +188,9 @@ class MainActivity : FragmentActivity() {
             }
             PersonalFinanceTheme(
                 darkTheme = useDarkTheme,
-                colorPalette = lockConfig.colorPalette
+                colorPalette = lockConfig.colorPalette,
+                customColors = lockConfig.customColors,
+                appFontScale = lockConfig.appFontScale
             ) {
                 CompositionLocalProvider(
                     LocalAppWallpaper provides AppWallpaperState(
@@ -541,6 +544,7 @@ fun FinanceAppShell(
     var editingTaskEntry by remember { mutableStateOf<TaskEntry?>(null) }
     var showSheetSettings by remember { mutableStateOf(false) }
     var showLockSettings by remember { mutableStateOf(false) }
+    var showSectionColorsSheet by remember { mutableStateOf(false) }
     var isSuvichar10mEnabled by remember { mutableStateOf(SuvicharStore.isScreenOnEnabled(context)) }
     var suvicharIndex by remember { mutableIntStateOf(SuvicharStore.currentIndex(context)) }
     var suvicharProgress by remember {
@@ -1029,6 +1033,8 @@ fun FinanceAppShell(
                                     onBiometricToggled = { enabled -> appLockManager.updateBiometricEnabled(enabled) },
                                     onThemeModeChanged = { mode -> appLockManager.updateThemeMode(mode) },
                                     onColorPaletteChanged = { palette -> appLockManager.updateColorPalette(palette) },
+                                    onOpenSectionColors = { showSectionColorsSheet = true },
+                                    onFontScaleChanged = { scale -> appLockManager.updateFontScale(scale) },
                                     onPickWallpaper = launchWallpaperPicker,
                                     onRemoveWallpaper = {
                                         WallpaperHelper.deleteWallpaper(context, lockConfig.wallpaperPath)
@@ -1351,6 +1357,23 @@ fun FinanceAppShell(
                                             note = note,
                                             onComplete = { showUnifiedEntrySheet = false }
                                         )
+                                    },
+                                    onSaveTask = { title, desc, prio, dKey, tText, remEnabled, repDaily ->
+                                        viewModel.saveTask(
+                                            editingId = null,
+                                            title = title,
+                                            description = desc,
+                                            priority = prio,
+                                            completed = false,
+                                            dueDateKey = dKey,
+                                            dueTimeText = tText,
+                                            reminderEnabled = remEnabled,
+                                            repeatDaily = repDaily,
+                                            onComplete = { showUnifiedEntrySheet = false }
+                                        )
+                                    },
+                                    onTestTaskNotification = { title, body ->
+                                        viewModel.sendTestTaskNotification(title, body)
                                     }
                                 )
                             }
@@ -1507,6 +1530,19 @@ fun FinanceAppShell(
                                     onUpdateGreetingName = { name -> appLockManager.updateGreetingName(name) },
                                     onUpdateBiometricEnabled = { enabled -> appLockManager.updateBiometricEnabled(enabled) },
                                     onLockNow = onLockNow
+                                )
+                            }
+
+                            if (showSectionColorsSheet) {
+                                SectionColorsSheet(
+                                    customColors = lockConfig.customColors,
+                                    onUpdateColors = { updated ->
+                                        scope.launch { appLockManager.updateCustomColors(updated) }
+                                    },
+                                    onResetColors = {
+                                        scope.launch { appLockManager.resetCustomColors() }
+                                    },
+                                    onDismiss = { showSectionColorsSheet = false }
                                 )
                             }
                         }

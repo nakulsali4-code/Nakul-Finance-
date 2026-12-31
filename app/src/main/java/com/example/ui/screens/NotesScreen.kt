@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -42,6 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,16 +85,24 @@ fun NotesScreen(
     onDeleteNote: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onBack() }
+    var showHistory by remember { mutableStateOf(false) }
+    BackHandler {
+        if (showHistory) showHistory = false else onBack()
+    }
 
     val financeColors = LocalFinanceColors.current
     var filterOption by remember { mutableStateOf(NotesFilterOption.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var deleteConfirmNote by remember { mutableStateOf<NoteEntry?>(null) }
 
-    val filteredNotes = remember(notes, filterOption, searchQuery) {
+    val filteredNotes = remember(notes, filterOption, searchQuery, showHistory) {
         val q = searchQuery.trim().lowercase()
-        notes.filter { note ->
+        val base = if (showHistory) {
+            notes.sortedByDescending { it.updatedMillis }
+        } else {
+            notes.filter { !it.completed }
+        }
+        base.filter { note ->
             val matchesFilter = when (filterOption) {
                 NotesFilterOption.ALL -> true
                 NotesFilterOption.REMINDERS -> note.reminderEnabled
@@ -130,11 +140,13 @@ fun NotesScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         IconButton(
-                            onClick = onBack,
+                            onClick = {
+                                if (showHistory) showHistory = false else onBack()
+                            },
                             modifier = Modifier.testTag("notes_back_btn")
                         ) {
                             Icon(
@@ -143,7 +155,7 @@ fun NotesScreen(
                             )
                         }
                         Text(
-                            text = stringResource(R.string.notes_title),
+                            text = if (showHistory) "હિસ્ટ્રી" else stringResource(R.string.notes_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -151,21 +163,79 @@ fun NotesScreen(
                         )
                     }
 
-                    Button(
-                        onClick = onAddNote,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("notes_top_add_btn")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("નવી નોંધ", style = MaterialTheme.typography.labelLarge)
+                        OutlinedButton(
+                            onClick = {
+                                showHistory = !showHistory
+                                filterOption = NotesFilterOption.ALL
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("notes_history_toggle_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (showHistory) Icons.Filled.StickyNote2 else Icons.Filled.History,
+                                contentDescription = if (showHistory) "સક્રિય નોંધ" else "હિસ્ટ્રી",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (showHistory) "નોંધ" else "હિસ્ટ્રી",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+
+                        Button(
+                            onClick = onAddNote,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("notes_top_add_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text("નવી", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (showHistory) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "સાચવેલી નોંધ / રિમાઇન્ડરની હિસ્ટ્રી (${notes.size}) — Edit કે Delete કરી શકો છો.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                     }
                 }
             }
@@ -245,11 +315,20 @@ fun NotesScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NotesFilterOption.entries.forEach { option ->
+                    val visibleOptions = if (showHistory) {
+                        listOf(NotesFilterOption.ALL, NotesFilterOption.COMPLETED, NotesFilterOption.ACTIVE, NotesFilterOption.REMINDERS)
+                    } else {
+                        listOf(NotesFilterOption.ALL, NotesFilterOption.REMINDERS)
+                    }
+                    visibleOptions.forEach { option ->
                         FilterChip(
                             selected = filterOption == option,
                             onClick = { filterOption = option },
-                            label = { Text(option.label) },
+                            label = {
+                                Text(
+                                    if (showHistory && option == NotesFilterOption.ALL) "બધી હિસ્ટ્રી" else option.label
+                                )
+                            },
                             modifier = Modifier.testTag("notes_filter_${option.name.lowercase()}")
                         )
                     }
@@ -285,12 +364,20 @@ fun NotesScreen(
                                 )
                             }
                             Text(
-                                text = if (notes.isEmpty()) "હજુ કોઈ નોંધ ઉમેરી નથી" else "આ ફિલ્ટરમાં કોઈ નોંધ નથી",
+                                text = when {
+                                    notes.isEmpty() -> "હજુ કોઈ નોંધ ઉમેરી નથી"
+                                    showHistory -> "આ ફિલ્ટરમાં કોઈ હિસ્ટ્રી નથી"
+                                    else -> "કોઈ બાકી નોંધ નથી"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "તમારા જરૂરી કામ, બિલની તારીખ કે યાદી નોંધ તરીકે સાચવો અને રિમાઇન્ડર સેટ કરો.",
+                                text = if (showHistory) {
+                                    "તમારી સાચવેલી અને પૂર્ણ થયેલી બધી નોંધ અહીં દેખાશે."
+                                } else {
+                                    "પૂર્ણ થયેલી નોંધ અને રિમાઇન્ડર જોવા ઉપર 'હિસ્ટ્રી' બટન દબાવો."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

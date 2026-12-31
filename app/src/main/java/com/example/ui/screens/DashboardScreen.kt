@@ -290,23 +290,41 @@ fun DashboardScreen(
             // Expressive Gujarati Suvichar Hero Card (Noto Serif Gujarati)
             if (dailyThought != null) {
                 item(key = "suvichar_hero") {
+                    val customBg = financeColors.suvicharCustomBg
+                    val isLightSuvichar = customBg != null &&
+                        (0.2126f * customBg.red + 0.7152f * customBg.green + 0.0722f * customBg.blue) > 0.55f
+                    val titleAccent = if (isLightSuvichar) Color(0xFFB45309) else Color(0xFFFDE68A)
+                    val quoteTextColor = if (isLightSuvichar) Color(0xFF0F172A) else Color.White
+                    val subHintColor = if (isLightSuvichar) Color(0xFF475569) else Color.White.copy(alpha = 0.62f)
+                    val cardGradient = if (customBg != null) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                customBg,
+                                customBg.copy(
+                                    red = (customBg.red * 0.90f).coerceIn(0f, 1f),
+                                    green = (customBg.green * 0.90f).coerceIn(0f, 1f),
+                                    blue = (customBg.blue * 0.90f).coerceIn(0f, 1f)
+                                )
+                            )
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF1E1B4B),
+                                Color(0xFF312E81),
+                                Color(0xFF0F766E)
+                            )
+                        )
+                    }
                     Surface(
                         shape = RoundedCornerShape(26.dp),
                         color = Color.Transparent,
-                        border = BorderStroke(1.2.dp, Color(0x66FDE68A)),
+                        border = BorderStroke(1.2.dp, titleAccent.copy(alpha = 0.42f)),
                         shadowElevation = 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(26.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFF1E1B4B),
-                                        Color(0xFF312E81),
-                                        Color(0xFF0F766E)
-                                    )
-                                )
-                            )
+                            .background(cardGradient)
                             .clickable { onNextThought() }
                             .testTag("dashboard_daily_thought_card")
                     ) {
@@ -330,12 +348,12 @@ fun DashboardScreen(
                                         modifier = Modifier
                                             .size(30.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0x33FDE68A))
+                                            .background(titleAccent.copy(alpha = 0.2f))
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = null,
-                                            tint = Color(0xFFFDE68A),
+                                            tint = titleAccent,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -343,39 +361,20 @@ fun DashboardScreen(
                                         text = "આજનો સુવિચાર",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFDE68A),
+                                        color = titleAccent,
                                         letterSpacing = 0.5.sp
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                IconButton(
+                                    onClick = onNextThought,
+                                    modifier = Modifier.testTag("dashboard_next_thought_btn")
                                 ) {
-                                    if (suvicharProgressText.isNotBlank()) {
-                                        Surface(
-                                            color = Color.White.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Text(
-                                                text = suvicharProgressText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontFamily = NumericFontFamily,
-                                                color = Color.White.copy(alpha = 0.90f),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = onNextThought,
-                                        modifier = Modifier.testTag("dashboard_next_thought_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Refresh,
-                                            contentDescription = "નવો સુવિચાર",
-                                            tint = Color(0xFFFDE68A),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "નવો સુવિચાર",
+                                        tint = titleAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
 
@@ -394,7 +393,7 @@ fun DashboardScreen(
                                         fontSize = 20.sp,
                                         lineHeight = 31.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
+                                        color = quoteTextColor,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -404,7 +403,7 @@ fun DashboardScreen(
                                             fontFamily = SuvicharSerifFontFamily,
                                             fontSize = 13.sp,
                                             fontStyle = FontStyle.Italic,
-                                            color = Color(0xFFFDE68A).copy(alpha = 0.92f),
+                                            color = titleAccent.copy(alpha = 0.92f),
                                             textAlign = TextAlign.End,
                                             modifier = Modifier.fillMaxWidth()
                                         )
@@ -415,7 +414,7 @@ fun DashboardScreen(
                             Text(
                                 text = "નવો સુવિચાર વાંચવા કાર્ડ પર ટેપ કરો",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = subHintColor,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -43,6 +44,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,7 +87,14 @@ fun TasksScreen(
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onBack() }
+    var showHistory by remember { mutableStateOf(false) }
+    BackHandler {
+        if (showHistory) {
+            showHistory = false
+        } else {
+            onBack()
+        }
+    }
 
     val financeColors = LocalFinanceColors.current
     var filterOption by remember { mutableStateOf(TasksFilterOption.ALL) }
@@ -95,9 +104,14 @@ fun TasksScreen(
     val todayKey = remember { FinanceDateUtils.todayDateKey() }
     val nowMillis = System.currentTimeMillis()
 
-    val filteredTasks = remember(tasks, filterOption, searchQuery, todayKey, nowMillis) {
+    val filteredTasks = remember(tasks, filterOption, searchQuery, showHistory, todayKey, nowMillis) {
         val q = searchQuery.trim().lowercase()
-        tasks.filter { task ->
+        val base = if (showHistory) {
+            tasks.sortedByDescending { it.updatedMillis }
+        } else {
+            tasks.filter { !it.completed }
+        }
+        base.filter { task ->
             val isOverdue = !task.completed && !task.repeatDaily && task.dueAtMillis in 1 until nowMillis
             val matchesFilter = when (filterOption) {
                 TasksFilterOption.ALL -> true
@@ -140,11 +154,13 @@ fun TasksScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         IconButton(
-                            onClick = onBack,
+                            onClick = {
+                                if (showHistory) showHistory = false else onBack()
+                            },
                             modifier = Modifier.testTag("tasks_back_btn")
                         ) {
                             Icon(
@@ -153,7 +169,7 @@ fun TasksScreen(
                             )
                         }
                         Text(
-                            text = stringResource(R.string.tasks_title),
+                            text = if (showHistory) "હિસ્ટ્રી" else stringResource(R.string.tasks_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -161,21 +177,79 @@ fun TasksScreen(
                         )
                     }
 
-                    Button(
-                        onClick = onAddTask,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("tasks_top_add_btn")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("નવો ટાસ્ક", style = MaterialTheme.typography.labelLarge)
+                        OutlinedButton(
+                            onClick = {
+                                showHistory = !showHistory
+                                filterOption = TasksFilterOption.ALL
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("tasks_history_toggle_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (showHistory) Icons.Filled.TaskAlt else Icons.Filled.History,
+                                contentDescription = if (showHistory) "સક્રિય ટાસ્ક" else "હિસ્ટ્રી",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (showHistory) "ટાસ્ક" else "હિસ્ટ્રી",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+
+                        Button(
+                            onClick = onAddTask,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("tasks_top_add_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text("નવો", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (showHistory) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "સાચવેલા ટાસ્ક / રિમાઇન્ડરની હિસ્ટ્રી (${tasks.size}) — Edit કે Delete કરી શકો છો.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                     }
                 }
             }
@@ -280,11 +354,30 @@ fun TasksScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TasksFilterOption.entries.forEach { option ->
+                    val visibleOptions = if (showHistory) {
+                        listOf(
+                            TasksFilterOption.ALL,
+                            TasksFilterOption.COMPLETED,
+                            TasksFilterOption.PENDING,
+                            TasksFilterOption.TODAY
+                        )
+                    } else {
+                        listOf(
+                            TasksFilterOption.ALL,
+                            TasksFilterOption.TODAY,
+                            TasksFilterOption.PENDING,
+                            TasksFilterOption.OVERDUE
+                        )
+                    }
+                    visibleOptions.forEach { option ->
                         FilterChip(
                             selected = filterOption == option,
                             onClick = { filterOption = option },
-                            label = { Text(option.label) },
+                            label = {
+                                Text(
+                                    if (showHistory && option == TasksFilterOption.ALL) "બધી હિસ્ટ્રી" else option.label
+                                )
+                            },
                             modifier = Modifier.testTag("tasks_filter_${option.name.lowercase()}")
                         )
                     }
@@ -320,12 +413,20 @@ fun TasksScreen(
                                 )
                             }
                             Text(
-                                text = if (tasks.isEmpty()) "હજુ કોઈ ટાસ્ક ઉમેર્યો નથી" else "આ ફિલ્ટરમાં કોઈ ટાસ્ક નથી",
+                                text = when {
+                                    tasks.isEmpty() -> "હજુ કોઈ ટાસ્ક ઉમેર્યો નથી"
+                                    showHistory -> "આ ફિલ્ટરમાં કોઈ હિસ્ટ્રી નથી"
+                                    else -> "કોઈ બાકી ટાસ્ક નથી"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "તારીખ અને સમય સાથે ટાસ્ક ઉમેરો — નક્કી કરેલા સમયે સ્ક્રીન પર મેસેજ આવી જશે.",
+                                text = if (showHistory) {
+                                    "તમારા સાચવેલા અને પૂર્ણ થયેલા બધા ટાસ્ક અહીં દેખાશે."
+                                } else {
+                                    "જૂના અથવા પૂર્ણ ટાસ્ક જોવા ઉપર 'હિસ્ટ્રી' બટન દબાવો."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

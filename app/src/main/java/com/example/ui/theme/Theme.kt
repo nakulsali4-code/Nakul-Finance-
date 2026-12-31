@@ -15,9 +15,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.data.AppColorPalette
+import com.example.data.CustomSectionColors
 
 @Immutable
 data class FinanceColors(
@@ -37,7 +41,9 @@ data class FinanceColors(
     val accentPurpleContainer: Color,
     val heroStart: Color,
     val heroMid: Color,
-    val heroEnd: Color
+    val heroEnd: Color,
+    val reportsBackground: Color = Color(0xFFF3F6FC),
+    val suvicharCustomBg: Color? = null
 )
 
 private fun buildFinanceColors(darkTheme: Boolean, palette: AppColorPalette): FinanceColors {
@@ -65,7 +71,8 @@ private fun buildFinanceColors(darkTheme: Boolean, palette: AppColorPalette): Fi
             accentPurpleContainer = AccentPurpleContainerDark,
             heroStart = heroStart,
             heroMid = heroMid,
-            heroEnd = heroEnd
+            heroEnd = heroEnd,
+            reportsBackground = Color(0xFF232C3F)
         )
     } else {
         FinanceColors(
@@ -85,7 +92,8 @@ private fun buildFinanceColors(darkTheme: Boolean, palette: AppColorPalette): Fi
             accentPurpleContainer = AccentPurpleContainerLight,
             heroStart = heroStart,
             heroMid = heroMid,
-            heroEnd = heroEnd
+            heroEnd = heroEnd,
+            reportsBackground = Color(0xFFF4F7FD)
         )
     }
 }
@@ -285,23 +293,108 @@ val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+private fun readableOnColor(background: Color): Color =
+    if (background.luminance() > 0.52f) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+
+private fun readableVariantOnColor(background: Color): Color =
+    if (background.luminance() > 0.52f) Color(0xFF475569) else Color(0xFFCBD5E1)
+
 @Composable
 fun PersonalFinanceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     colorPalette: AppColorPalette = AppColorPalette.VIBRANT,
+    customColors: CustomSectionColors = CustomSectionColors(),
+    appFontScale: Float = 1.0f,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
+    val baseColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         else -> buildColorScheme(darkTheme = darkTheme, palette = colorPalette)
     }
-    val financeColors = buildFinanceColors(darkTheme = darkTheme, palette = colorPalette)
 
-    CompositionLocalProvider(LocalFinanceColors provides financeColors) {
+    val colorScheme = baseColorScheme.let { scheme ->
+        var updated = scheme
+        if (customColors.appBackground != 0L) {
+            val bg = Color(customColors.appBackground)
+            updated = updated.copy(
+                background = bg,
+                onBackground = readableOnColor(bg)
+            )
+        }
+        if (customColors.cardSurface != 0L) {
+            val surf = Color(customColors.cardSurface)
+            val onSurf = readableOnColor(surf)
+            val onSurfVar = readableVariantOnColor(surf)
+            updated = updated.copy(
+                surface = surf,
+                onSurface = onSurf,
+                onSurfaceVariant = onSurfVar,
+                surfaceVariant = surf.copy(
+                    red = (surf.red * 0.92f).coerceIn(0f, 1f),
+                    green = (surf.green * 0.92f).coerceIn(0f, 1f),
+                    blue = (surf.blue * 0.92f).coerceIn(0f, 1f)
+                )
+            )
+        }
+        if (customColors.primaryAccent != 0L) {
+            val primary = Color(customColors.primaryAccent)
+            updated = updated.copy(
+                primary = primary,
+                onPrimary = readableOnColor(primary),
+                primaryContainer = primary.copy(alpha = if (darkTheme) 0.28f else 0.16f),
+                onPrimaryContainer = if (darkTheme) Color.White else primary
+            )
+        }
+        updated
+    }
+
+    val baseFinance = buildFinanceColors(darkTheme = darkTheme, palette = colorPalette)
+    val financeColors = baseFinance.let { fc ->
+        var updated = fc
+        if (customColors.reportsBackground != 0L) {
+            updated = updated.copy(reportsBackground = Color(customColors.reportsBackground))
+        }
+        if (customColors.incomeColor != 0L) {
+            val c = Color(customColors.incomeColor)
+            updated = updated.copy(
+                income = c,
+                incomeContainer = c.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+            )
+        }
+        if (customColors.expenseColor != 0L) {
+            val c = Color(customColors.expenseColor)
+            updated = updated.copy(
+                expense = c,
+                expenseContainer = c.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+            )
+        }
+        if (customColors.debtColor != 0L) {
+            val c = Color(customColors.debtColor)
+            updated = updated.copy(
+                debtAmber = c,
+                debtAmberContainer = c.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+            )
+        }
+        if (customColors.suvicharBg != 0L) {
+            updated = updated.copy(suvicharCustomBg = Color(customColors.suvicharBg))
+        }
+        updated
+    }
+
+    val baseDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = baseDensity.density,
+        fontScale = (baseDensity.fontScale * appFontScale.coerceIn(0.85f, 1.35f))
+    )
+
+    CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
+        LocalFinanceColors provides financeColors
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.NumericFontFamily
 import com.example.util.FinanceDateUtils
 import com.example.util.IndianCurrencyFormatter
+import com.example.util.LocalAppWallpaper
 import com.example.viewmodel.CategoryBreakdownItem
 import com.example.viewmodel.MonthlyChartPoint
 import com.example.viewmodel.MonthlyReportSummary
@@ -89,8 +91,22 @@ fun ReportsScreen(
         )
     )
 
+    val hasWallpaper = LocalAppWallpaper.current.hasWallpaper
+    val reportsBg = if (hasWallpaper) {
+        financeColors.reportsBackground.copy(alpha = 0.88f)
+    } else {
+        financeColors.reportsBackground
+    }
+    val reportOnBg = if (financeColors.reportsBackground.luminance() > 0.52f) {
+        Color(0xFF0F172A)
+    } else {
+        Color(0xFFF8FAFC)
+    }
+
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(reportsBg),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -104,7 +120,8 @@ fun ReportsScreen(
                 Text(
                     text = stringResource(R.string.reports_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = reportOnBg
                 )
             }
 

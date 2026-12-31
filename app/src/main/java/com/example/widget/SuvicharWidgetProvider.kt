@@ -84,7 +84,7 @@ class SuvicharWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_suvichar)
             views.setTextViewText(R.id.widget_suvichar_text, "“$quoteText”")
-            views.setTextViewText(R.id.widget_suvichar_counter, counter)
+            views.setViewVisibility(R.id.widget_suvichar_counter, View.GONE)
             if (author.isNotBlank()) {
                 views.setTextViewText(R.id.widget_suvichar_author, "— $author")
                 views.setViewVisibility(R.id.widget_suvichar_author, View.VISIBLE)
