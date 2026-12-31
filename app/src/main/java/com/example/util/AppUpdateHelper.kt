@@ -57,6 +57,8 @@ object AppUpdateHelper {
         "https://github.com/$REPO_OWNER/$REPO_NAME/releases/tag/latest"
     private const val RELEASE_API_URL =
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/tags/latest"
+    private const val LATEST_RELEASE_API_URL =
+        "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
     private const val UPDATE_THRESHOLD_MILLIS = 60 * 1000L
     private const val PREFS_NAME = "mandatory_update_prefs"
@@ -162,26 +164,37 @@ object AppUpdateHelper {
         val installedMillis = getInstalledUpdateTimeMillis(context)
         val installedLabel = formatLocalTime(installedMillis)
         try {
-            val request = Request.Builder()
-                .url("$RELEASE_API_URL?t=${System.currentTimeMillis()}")
-                .header("Accept", "application/vnd.github+json")
-                .header("Cache-Control", "no-cache, no-store, must-revalidate")
-                .header("Pragma", "no-cache")
-                .header("User-Agent", "MyPersonalFinanceManager-Android")
-                .get()
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val hint = if (response.code == 404) {
-                        "GitHub પરથી સીધી માહિતી મળી શકી નહીં (repo private હોઈ શકે છે). નીચેના બટનથી સીધી APK ડાઉનલોડ કરો."
-                    } else {
-                        "અપડેટ તપાસવામાં અડચણ આવી (Code ${response.code}). નીચેના બટનથી સીધી APK ડાઉનલોડ કરો."
-                    }
-                    return@withContext AppUpdateCheckState.Fallback(hint, installedLabel)
+            fun fetchReleaseJson(baseUrl: String): Pair<Int, String> {
+                val req = Request.Builder()
+                    .url("$baseUrl?t=${System.currentTimeMillis()}")
+                    .header("Accept", "application/vnd.github+json")
+                    .header("Cache-Control", "no-cache, no-store, must-revalidate")
+                    .header("Pragma", "no-cache")
+                    .header("User-Agent", "MyPersonalFinanceManager-Android")
+                    .get()
+                    .build()
+                return client.newCall(req).execute().use { resp ->
+                    resp.code to resp.body?.string().orEmpty()
                 }
+            }
 
-                val body = response.body?.string().orEmpty()
+            var (statusCode, body) = fetchReleaseJson(RELEASE_API_URL)
+            if (statusCode == 404) {
+                val fallbackResult = fetchReleaseJson(LATEST_RELEASE_API_URL)
+                if (fallbackResult.first in 200..299 && fallbackResult.second.isNotBlank()) {
+                    statusCode = fallbackResult.first
+                    body = fallbackResult.second
+                }
+            }
+
+            if (statusCode !in 200..299) {
+                val hint = if (statusCode == 404) {
+                    "GitHub પરથી સીધી માહિતી મળી શકી નહીં (repo private હોઈ શકે છે). નીચેના બટનથી સીધી APK ડાઉનલોડ કરો."
+                } else {
+                    "અપડેટ તપાસવામાં અડચણ આવી (Code $statusCode). નીચેના બટનથી સીધી APK ડાઉનલોડ કરો."
+                }
+                return@withContext AppUpdateCheckState.Fallback(hint, installedLabel)
+            }
                 if (body.isBlank()) {
                     return@withContext AppUpdateCheckState.Fallback(
                         "ખાલી જવાબ મળ્યો. નીચેના બટનથી સીધી APK ડાઉનલોડ કરો.",
@@ -220,7 +233,14 @@ object AppUpdateHelper {
                     .orEmpty()
                     .ifBlank { LATEST_APK_URL }
 
+                val rawTargetCommit = json.optString("target_commitish").trim().lowercase(Locale.US)
+                val targetSha = if (rawTargetCommit.matches(Regex("^[0-9a-f]{7,40}$"))) {
+                    rawTargetCommit
+                } else {
+                    ""
+                }
                 val remoteSha = extractBuildShaFromBody(json.optString("body"))
+                    .ifBlank { targetSha }
 
                 val info = RemoteApkInfo(
                     releaseTitle = releaseTitle,
@@ -234,7 +254,8 @@ object AppUpdateHelper {
 
                 val localSha = installedCommitSha()
                 val isNewer = when {
-                    localSha.isNotBlank() && remoteSha.isNotBlank() -> localSha != remoteSha
+                    localSha.isNotBlank() && remoteSha.isNotBlank() ->
+                        !localSha.startsWith(remoteSha) && !remoteSha.startsWith(localSha)
                     else -> remoteMillis > 0L && installedMillis > 0L &&
                         (remoteMillis > installedMillis + UPDATE_THRESHOLD_MILLIS)
                 }
@@ -246,7 +267,6 @@ object AppUpdateHelper {
                     clearPendingUpdate(context)
                     AppUpdateCheckState.UpToDate(info, installedLabel)
                 }
-            }
         } catch (_: Exception) {
             AppUpdateCheckState.Fallback(
                 "ઇન્ટરનેટ અથવા GitHub કનેક્શન મળી શક્યું નહીં. નીચેના બટનથી બ્રાઉઝરમાં APK ખોલી શકો છો.",
