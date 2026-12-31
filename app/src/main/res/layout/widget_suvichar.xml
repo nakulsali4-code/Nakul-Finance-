@@ -4,8 +4,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_suvichar_widget"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="14dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,6 +21,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:includeFontPadding="true"
             android:text="✨ આજનો સુવિચાર"
             android:textColor="#FDE68A"
             android:textSize="12sp"
@@ -26,21 +31,19 @@
             android:id="@+id/widget_suvichar_counter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
             android:text=""
-            android:visibility="gone"
-            android:textColor="#CCFFFFFF"
-            android:textSize="11sp" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_suvichar_refresh"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="#33FFFFFF"
+            android:includeFontPadding="true"
             android:paddingStart="10dp"
-            android:paddingTop="4dp"
+            android:paddingTop="3dp"
             android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
+            android:paddingBottom="3dp"
             android:text="નવો ↻"
             android:textColor="#FFFFFF"
             android:textSize="11sp"
@@ -50,20 +53,18 @@
     <TextView
         android:id="@+id/widget_suvichar_text"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:layout_weight="1"
-        android:autoSizeMaxTextSize="16sp"
-        android:autoSizeMinTextSize="10sp"
-        android:autoSizeStepGranularity="1sp"
-        android:autoSizeTextType="uniform"
+        android:ellipsize="none"
         android:fontFamily="serif"
-        android:gravity="center_vertical"
-        android:lineSpacingExtra="3dp"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="true"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="12"
         android:singleLine="false"
         android:text="“જે વ્યક્તિ નાની-નાની બચત કરે છે, તે મોટા સપના સરળતાથી પૂરા કરે છે.”"
         android:textColor="#FFFFFF"
-        android:textSize="15sp"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
     <TextView
@@ -71,11 +72,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:ellipsize="none"
         android:fontFamily="serif"
         android:gravity="end"
+        android:includeFontPadding="true"
+        android:singleLine="false"
         android:text=""
         android:textColor="#E5FDE68A"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:textStyle="italic"
         android:visibility="gone" />
 </LinearLayout>

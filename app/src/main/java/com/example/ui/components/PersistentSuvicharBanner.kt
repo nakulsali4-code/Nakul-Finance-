@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -36,21 +37,47 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.NumericFontFamily
+import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.SuvicharSerifFontFamily
 import com.example.util.DailyThought
 
 /**
  * Compact, expressive Gujarati suvichar strip pinned at the top across all
- * secondary screens so an inspiring quote is always visible anywhere in the app.
+ * secondary screens so an inspiring full quote is always visible anywhere in the app.
  */
 @Composable
 fun PersistentSuvicharBanner(
     thought: DailyThought,
-    progressText: String,
+    progressText: String = "",
     onNextThought: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val customBg = LocalFinanceColors.current.suvicharCustomBg
+    val isLightBg = customBg != null &&
+        (0.2126f * customBg.red + 0.7152f * customBg.green + 0.0722f * customBg.blue) > 0.55f
+    val accentColor = if (isLightBg) Color(0xFFB45309) else Color(0xFFFDE68A)
+    val quoteColor = if (isLightBg) Color(0xFF0F172A) else Color.White
+    val bgBrush = if (customBg != null) {
+        Brush.linearGradient(
+            colors = listOf(
+                customBg,
+                customBg.copy(
+                    red = (customBg.red * 0.90f).coerceIn(0f, 1f),
+                    green = (customBg.green * 0.90f).coerceIn(0f, 1f),
+                    blue = (customBg.blue * 0.90f).coerceIn(0f, 1f)
+                )
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF1E1B4B),
+                Color(0xFF312E81),
+                Color(0xFF0F766E)
+            )
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -60,20 +87,12 @@ fun PersistentSuvicharBanner(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = Color.Transparent,
-            border = BorderStroke(1.dp, Color(0x66FDE68A)),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
             shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF1E1B4B),
-                            Color(0xFF312E81),
-                            Color(0xFF0F766E)
-                        )
-                    )
-                )
+                .background(bgBrush)
                 .clickable { onNextThought() }
                 .testTag("persistent_suvichar_banner")
         ) {
@@ -89,12 +108,12 @@ fun PersistentSuvicharBanner(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color(0x33FDE68A))
+                        .background(accentColor.copy(alpha = 0.2f))
                 ) {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
                         contentDescription = null,
-                        tint = Color(0xFFFDE68A),
+                        tint = accentColor,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -103,29 +122,18 @@ fun PersistentSuvicharBanner(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "આજનો સુવિચાર",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFDE68A)
-                        )
-                        if (progressText.isNotBlank()) {
-                            Text(
-                                text = "• $progressText",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = NumericFontFamily,
-                                color = Color.White.copy(alpha = 0.72f)
-                            )
-                        }
-                    }
+                    Text(
+                        text = "આજનો સુવિચાર",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor
+                    )
 
                     AnimatedContent(
                         targetState = thought,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = {
+                            (fadeIn() togetherWith fadeOut()) using SizeTransform(clip = false)
+                        },
                         label = "persistent_suvichar_anim"
                     ) { current ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -135,7 +143,8 @@ fun PersistentSuvicharBanner(
                                 fontSize = 13.5.sp,
                                 lineHeight = 20.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                                color = quoteColor,
+                                softWrap = true
                             )
                             if (current.author.isNotBlank()) {
                                 Text(
@@ -143,7 +152,8 @@ fun PersistentSuvicharBanner(
                                     fontFamily = SuvicharSerifFontFamily,
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
-                                    color = Color(0xFFFDE68A).copy(alpha = 0.88f)
+                                    color = accentColor.copy(alpha = 0.9f),
+                                    softWrap = true
                                 )
                             }
                         }
@@ -157,7 +167,7 @@ fun PersistentSuvicharBanner(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "નવો સુવિચાર",
-                        tint = Color(0xFFFDE68A),
+                        tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
                 }

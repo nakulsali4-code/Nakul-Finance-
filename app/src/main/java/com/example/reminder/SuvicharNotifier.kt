@@ -147,8 +147,7 @@ object SuvicharScheduler {
         val appContext = context.applicationContext
         ensureChannel(appContext)
 
-        val (pos, total) = SuvicharStore.currentProgress(appContext)
-        val titleText = "✨ આજનો સુવિચાર ($pos/$total)"
+        val titleText = "✨ આજનો સુવિચાર"
         val quotedText = "“${thought.text}”"
         val fullText = if (thought.author.isNotBlank()) {
             "$quotedText\n— ${thought.author}"

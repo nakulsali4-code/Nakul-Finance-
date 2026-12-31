@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
@@ -21,26 +23,40 @@ class SuvicharWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val thought = SuvicharStore.nextThought(context)
-        val (pos, total) = SuvicharStore.currentProgress(context)
         for (appWidgetId in appWidgetIds) {
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             appWidgetManager.updateAppWidget(
                 appWidgetId,
-                buildRemoteViews(context, thought.text, thought.author, "$pos / $total")
+                buildRemoteViews(context, thought.text, thought.author, options)
             )
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val thought = SuvicharStore.currentThought(context)
+        appWidgetManager.updateAppWidget(
+            appWidgetId,
+            buildRemoteViews(context, thought.text, thought.author, newOptions)
+        )
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_SUVICHAR) {
             val thought = SuvicharStore.nextThought(context)
-            val (pos, total) = SuvicharStore.currentProgress(context)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, SuvicharWidgetProvider::class.java))
             for (id in ids) {
+                val options = manager.getAppWidgetOptions(id)
                 manager.updateAppWidget(
                     id,
-                    buildRemoteViews(context, thought.text, thought.author, "$pos / $total")
+                    buildRemoteViews(context, thought.text, thought.author, options)
                 )
             }
         }
@@ -55,10 +71,12 @@ class SuvicharWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(appContext, SuvicharWidgetProvider::class.java))
             if (ids.isEmpty()) return
             val thought = SuvicharStore.currentThought(appContext)
-            val (pos, total) = SuvicharStore.currentProgress(appContext)
-            val views = buildRemoteViews(appContext, thought.text, thought.author, "$pos / $total")
             for (id in ids) {
-                manager.updateAppWidget(id, views)
+                val options = manager.getAppWidgetOptions(id)
+                manager.updateAppWidget(
+                    id,
+                    buildRemoteViews(appContext, thought.text, thought.author, options)
+                )
             }
         }
 
@@ -76,15 +94,45 @@ class SuvicharWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun computeIdealTextSizeDp(quoteLength: Int, widgetMinHeightDp: Int, widgetMinWidthDp: Int): Float {
+            // Use DP (instead of SP) for widget RemoteViews so oversized launcher font scales
+            // never push the second half of a Gujarati quote outside the widget frame.
+            var size = when {
+                quoteLength <= 42 -> 15.5f
+                quoteLength <= 62 -> 14.0f
+                quoteLength <= 82 -> 13.0f
+                else -> 12.0f
+            }
+            if (widgetMinHeightDp in 1..105) {
+                size -= 1.8f
+            } else if (widgetMinHeightDp in 106..125) {
+                size -= 0.8f
+            }
+            if (widgetMinWidthDp in 1..220) {
+                size -= 1.0f
+            }
+            return size.coerceIn(10.5f, 15.5f)
+        }
+
         private fun buildRemoteViews(
             context: Context,
             quoteText: String,
             author: String,
-            counter: String
+            options: Bundle?
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_suvichar)
+            val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            val textSizeDp = computeIdealTextSizeDp(quoteText.length, minHeightDp, minWidthDp)
+
             views.setTextViewText(R.id.widget_suvichar_text, "“$quoteText”")
+            views.setTextViewTextSize(
+                R.id.widget_suvichar_text,
+                TypedValue.COMPLEX_UNIT_DIP,
+                textSizeDp
+            )
             views.setViewVisibility(R.id.widget_suvichar_counter, View.GONE)
+
             if (author.isNotBlank()) {
                 views.setTextViewText(R.id.widget_suvichar_author, "— $author")
                 views.setViewVisibility(R.id.widget_suvichar_author, View.VISIBLE)

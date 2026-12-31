@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -380,7 +381,9 @@ fun DashboardScreen(
 
                             AnimatedContent(
                                 targetState = dailyThought,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                transitionSpec = {
+                                    (fadeIn() togetherWith fadeOut()) using SizeTransform(clip = false)
+                                },
                                 label = "suvichar_serif_anim"
                             ) { thought ->
                                 Column(
@@ -390,10 +393,11 @@ fun DashboardScreen(
                                     Text(
                                         text = "“${thought.text}”",
                                         fontFamily = SuvicharSerifFontFamily,
-                                        fontSize = 20.sp,
-                                        lineHeight = 31.sp,
+                                        fontSize = 19.sp,
+                                        lineHeight = 30.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = quoteTextColor,
+                                        softWrap = true,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     )
