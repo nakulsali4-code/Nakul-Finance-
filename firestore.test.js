@@ -613,7 +613,56 @@ test("Tasks: Kotlin-aligned CRUD, ordered query parity, cross-user denial, and i
     })
   );
 
+  // Valid daily repeating task create and update
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_daily").set({
+      userId: ALICE_UID,
+      title: "સવારે પાણી પીવું",
+      description: "દરરોજ સવારે 8 વાગ્યે યાદ અપાવવું",
+      priority: "MEDIUM",
+      completed: false,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "08:00",
+      dueAtMillis: dueAt,
+      reminderEnabled: true,
+      repeatDaily: true,
+      updatedMillis: Date.now() - 2000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_daily").update({
+      repeatDaily: false,
+      updatedMillis: Date.now() - 1000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject non-boolean repeatDaily
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_bad_repeat").set({
+      userId: ALICE_UID,
+      title: "Bad Repeat",
+      description: "",
+      priority: "LOW",
+      completed: false,
+      dueDateKey: "2026-12-22",
+      dueTimeText: "10:00",
+      dueAtMillis: dueAt,
+      reminderEnabled: true,
+      repeatDaily: "daily",
+      updatedMillis: Date.now() - 1000,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_1").delete()
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("tasks").doc("task_daily").delete()
   );
 });

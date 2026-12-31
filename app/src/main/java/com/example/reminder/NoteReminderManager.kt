@@ -18,6 +18,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.model.NoteEntry
 import com.example.model.TaskEntry
+import java.util.Calendar
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -33,6 +34,8 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { defaultTitle }
         val body = intent.getStringExtra(EXTRA_BODY).orEmpty().ifBlank { defaultBody }
+        val repeatDaily = intent.getBooleanExtra(EXTRA_REPEAT_DAILY, false)
+        val dueTimeText = intent.getStringExtra(EXTRA_DUE_TIME).orEmpty()
 
         showReminderNotification(
             context = context,
@@ -41,6 +44,23 @@ class ReminderReceiver : BroadcastReceiver() {
             title = title,
             body = body
         )
+
+        if (isTask && repeatDaily && dueTimeText.isNotBlank() && itemId.isNotBlank()) {
+            val scheduler = NoteReminderScheduler(context)
+            if (scheduler.isGlobalRemindersEnabled()) {
+                val nextTrigger = NoteReminderScheduler.computeNextDailyTriggerMillis(dueTimeText)
+                if (nextTrigger > System.currentTimeMillis()) {
+                    scheduler.scheduleTaskReminder(
+                        taskId = itemId,
+                        title = title,
+                        body = body,
+                        triggerAtMillis = nextTrigger,
+                        repeatDaily = true,
+                        dueTimeText = dueTimeText
+                    )
+                }
+            }
+        }
     }
 
     companion object {
@@ -53,6 +73,8 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_OPEN_SCREEN = "extra_open_screen"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_BODY = "extra_body"
+        const val EXTRA_REPEAT_DAILY = "extra_repeat_daily"
+        const val EXTRA_DUE_TIME = "extra_due_time"
         const val TYPE_NOTE = "NOTE"
         const val TYPE_TASK = "TASK"
         const val SCREEN_NOTES = "NOTES"
@@ -194,19 +216,38 @@ class NoteReminderScheduler(context: Context) {
 
     fun scheduleOrCancelTask(task: TaskEntry) {
         if (task.id.isBlank()) return
-        val shouldSchedule = isGlobalRemindersEnabled() &&
+        val now = System.currentTimeMillis()
+        val canSchedule = isGlobalRemindersEnabled() &&
             task.reminderEnabled &&
-            !task.completed &&
-            task.dueAtMillis > System.currentTimeMillis()
-        if (shouldSchedule) {
+            !task.completed
+        val triggerAtMillis = when {
+            !canSchedule -> 0L
+            task.repeatDaily -> {
+                if (task.dueAtMillis > now + 1_000L) {
+                    task.dueAtMillis
+                } else {
+                    computeNextDailyTriggerMillis(task.dueTimeText, now)
+                }
+            }
+            task.dueAtMillis > now -> task.dueAtMillis
+            else -> 0L
+        }
+        if (triggerAtMillis > now) {
             val detail = task.description.ifBlank {
                 "ટાસ્ક સમય: ${task.dueTimeText} (${task.parsedPriority.gujaratiLabel})"
             }
+            val notifTitle = if (task.repeatDaily) {
+                "ટાસ્ક (દરરોજ): ${task.title}"
+            } else {
+                "ટાસ્ક: ${task.title}"
+            }
             scheduleTaskReminder(
                 taskId = task.id,
-                title = "ટાસ્ક: ${task.title}",
+                title = notifTitle,
                 body = detail,
-                triggerAtMillis = task.dueAtMillis
+                triggerAtMillis = triggerAtMillis,
+                repeatDaily = task.repeatDaily,
+                dueTimeText = task.dueTimeText
             )
         } else {
             cancelTaskReminder(task.id)
@@ -248,7 +289,9 @@ class NoteReminderScheduler(context: Context) {
         taskId: String,
         title: String,
         body: String,
-        triggerAtMillis: Long
+        triggerAtMillis: Long,
+        repeatDaily: Boolean = false,
+        dueTimeText: String = ""
     ) {
         val manager = alarmManager ?: return
         if (taskId.isBlank() || triggerAtMillis <= System.currentTimeMillis()) {
@@ -260,6 +303,8 @@ class NoteReminderScheduler(context: Context) {
             putExtra(ReminderReceiver.EXTRA_ITEM_ID, taskId)
             putExtra(ReminderReceiver.EXTRA_TITLE, title)
             putExtra(ReminderReceiver.EXTRA_BODY, body)
+            putExtra(ReminderReceiver.EXTRA_REPEAT_DAILY, repeatDaily)
+            putExtra(ReminderReceiver.EXTRA_DUE_TIME, dueTimeText)
         }
         val requestCode = "task_$taskId".hashCode()
         val pendingIntent = PendingIntent.getBroadcast(
@@ -318,9 +363,29 @@ class NoteReminderScheduler(context: Context) {
         }
     }
 
-    private companion object {
-        const val TAG = "NoteReminderScheduler"
-        const val PREFS_NAME = "app_reminders_prefs"
-        const val KEY_ENABLED = "global_reminders_enabled"
+    companion object {
+        private const val TAG = "NoteReminderScheduler"
+        private const val PREFS_NAME = "app_reminders_prefs"
+        private const val KEY_ENABLED = "global_reminders_enabled"
+
+        fun computeNextDailyTriggerMillis(
+            dueTimeText: String,
+            afterMillis: Long = System.currentTimeMillis()
+        ): Long {
+            val parts = dueTimeText.trim().split(":")
+            val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: return 0L
+            val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: return 0L
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = afterMillis
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= afterMillis + 1_000L) {
+                    add(Calendar.DAY_OF_MONTH, 1)
+                }
+            }
+            return cal.timeInMillis
+        }
     }
 }

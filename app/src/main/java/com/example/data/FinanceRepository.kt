@@ -960,6 +960,7 @@ class FinanceRepository(
         dueTimeText: String,
         dueAtMillis: Long,
         reminderEnabled: Boolean,
+        repeatDaily: Boolean = false,
         updatedMillis: Long
     ): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks"
@@ -990,6 +991,7 @@ class FinanceRepository(
                         "dueTimeText" to cleanTime,
                         "dueAtMillis" to dueAtMillis,
                         "reminderEnabled" to reminderEnabled,
+                        "repeatDaily" to repeatDaily,
                         "updatedMillis" to updatedMillis,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -1015,6 +1017,7 @@ class FinanceRepository(
         dueTimeText: String,
         dueAtMillis: Long,
         reminderEnabled: Boolean,
+        repeatDaily: Boolean = false,
         updatedMillis: Long
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
@@ -1045,6 +1048,7 @@ class FinanceRepository(
                         "dueTimeText" to cleanTime,
                         "dueAtMillis" to dueAtMillis,
                         "reminderEnabled" to reminderEnabled,
+                        "repeatDaily" to repeatDaily,
                         "updatedMillis" to updatedMillis,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )

@@ -1355,12 +1355,27 @@ class FinanceViewModel(
         dueDateKey: String,
         dueTimeText: String,
         reminderEnabled: Boolean,
+        repeatDaily: Boolean = false,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isSaving.value = true
             val nowMillis = System.currentTimeMillis()
-            val dueAtMillis = FinanceDateUtils.combineDateAndTimeMillis(dueDateKey, dueTimeText)
+            val rawDueAtMillis = FinanceDateUtils.combineDateAndTimeMillis(dueDateKey, dueTimeText)
+            val effectiveDueAtMillis = if (repeatDaily && reminderEnabled && !completed && rawDueAtMillis <= nowMillis) {
+                val next = com.example.reminder.NoteReminderScheduler.computeNextDailyTriggerMillis(
+                    dueTimeText = dueTimeText,
+                    afterMillis = nowMillis
+                )
+                if (next > 0L) next else rawDueAtMillis
+            } else {
+                rawDueAtMillis
+            }
+            val effectiveDueDateKey = if (effectiveDueAtMillis != rawDueAtMillis && effectiveDueAtMillis > 0L) {
+                FinanceDateUtils.toDateKey(effectiveDueAtMillis)
+            } else {
+                dueDateKey
+            }
             val savedId: String?
             val result: Result<Unit> = if (editingId.isNullOrBlank()) {
                 val addRes = repository.addTask(
@@ -1368,10 +1383,11 @@ class FinanceViewModel(
                     description = description,
                     priority = priority,
                     completed = completed,
-                    dueDateKey = dueDateKey,
+                    dueDateKey = effectiveDueDateKey,
                     dueTimeText = dueTimeText,
-                    dueAtMillis = dueAtMillis,
+                    dueAtMillis = effectiveDueAtMillis,
                     reminderEnabled = reminderEnabled,
+                    repeatDaily = repeatDaily,
                     updatedMillis = nowMillis
                 )
                 savedId = addRes.getOrNull()
@@ -1384,10 +1400,11 @@ class FinanceViewModel(
                     description = description,
                     priority = priority,
                     completed = completed,
-                    dueDateKey = dueDateKey,
+                    dueDateKey = effectiveDueDateKey,
                     dueTimeText = dueTimeText,
-                    dueAtMillis = dueAtMillis,
+                    dueAtMillis = effectiveDueAtMillis,
                     reminderEnabled = reminderEnabled,
+                    repeatDaily = repeatDaily,
                     updatedMillis = nowMillis
                 )
             }
@@ -1395,9 +1412,13 @@ class FinanceViewModel(
             result.onSuccess {
                 _snackbarEvents.emit(
                     when {
+                        editingId.isNullOrBlank() && reminderEnabled && repeatDaily ->
+                            "દરરોજનો ટાસ્ક સેવ થયો! દરરોજ ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)} વાગ્યે સ્ક્રીન પર મેસેજ આવશે."
                         editingId.isNullOrBlank() && reminderEnabled ->
                             "ટાસ્ક સેવ થયો! સેટ કરેલા સમયે સ્ક્રીન પર મેસેજ આવશે."
                         editingId.isNullOrBlank() -> "ટાસ્ક સફળતાપૂર્વક ઉમેરાયો!"
+                        reminderEnabled && repeatDaily ->
+                            "દરરોજનો ટાસ્ક અપડેટ થયો! દરરોજ ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)} વાગ્યે મેસેજ આવશે."
                         else -> "ટાસ્ક સફળતાપૂર્વક અપડેટ થયો!"
                     }
                 )
@@ -1410,10 +1431,11 @@ class FinanceViewModel(
                         description = description.trim(),
                         priority = priority.name,
                         completed = completed,
-                        dueDateKey = dueDateKey,
+                        dueDateKey = effectiveDueDateKey,
                         dueTimeText = dueTimeText,
-                        dueAtMillis = dueAtMillis,
+                        dueAtMillis = effectiveDueAtMillis,
                         reminderEnabled = reminderEnabled,
+                        repeatDaily = repeatDaily,
                         updatedMillis = nowMillis
                     )
                     reminderScheduler?.scheduleOrCancelTask(task)
@@ -1438,7 +1460,8 @@ class FinanceViewModel(
             completed = !task.completed,
             dueDateKey = task.dueDateKey,
             dueTimeText = task.dueTimeText,
-            reminderEnabled = task.reminderEnabled
+            reminderEnabled = task.reminderEnabled,
+            repeatDaily = task.repeatDaily
         )
     }
 

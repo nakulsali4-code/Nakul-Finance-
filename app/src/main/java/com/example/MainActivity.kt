@@ -1456,7 +1456,7 @@ fun FinanceAppShell(
                                     onTestNotification = { title, body ->
                                         viewModel.sendTestTaskNotification(title, body)
                                     },
-                                    onSave = { editId, title, desc, prio, completed, dKey, tText, remEnabled ->
+                                    onSave = { editId, title, desc, prio, completed, dKey, tText, remEnabled, repDaily ->
                                         viewModel.saveTask(
                                             editingId = editId,
                                             title = title,
@@ -1466,6 +1466,7 @@ fun FinanceAppShell(
                                             dueDateKey = dKey,
                                             dueTimeText = tText,
                                             reminderEnabled = remEnabled,
+                                            repeatDaily = repDaily,
                                             onComplete = {
                                                 showTaskFormSheet = false
                                                 editingTaskEntry = null

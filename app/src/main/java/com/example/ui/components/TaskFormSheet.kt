@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -90,7 +91,8 @@ fun TaskFormSheet(
         completed: Boolean,
         dueDateKey: String,
         dueTimeText: String,
-        reminderEnabled: Boolean
+        reminderEnabled: Boolean,
+        repeatDaily: Boolean
     ) -> Unit
 ) {
     val context = LocalContext.current
@@ -130,6 +132,9 @@ fun TaskFormSheet(
     var reminderEnabled by remember(editingTask) {
         mutableStateOf(editingTask?.reminderEnabled ?: true)
     }
+    var repeatDaily by remember(editingTask) {
+        mutableStateOf(editingTask?.repeatDaily ?: false)
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
     var permissionDeniedNote by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -165,13 +170,15 @@ fun TaskFormSheet(
             return
         }
         if (reminderEnabled && !completed) {
-            val triggerMillis = FinanceDateUtils.combineDateAndTimeMillis(
-                dueDateKey,
-                dueTimeText
-            )
-            if (triggerMillis <= System.currentTimeMillis()) {
-                validationError = "સ્ક્રીન મેસેજ માટે આવનાર તારીખ અને સમય (ભવિષ્યનો સમય) પસંદ કરો."
-                return
+            if (!repeatDaily) {
+                val triggerMillis = FinanceDateUtils.combineDateAndTimeMillis(
+                    dueDateKey,
+                    dueTimeText
+                )
+                if (triggerMillis <= System.currentTimeMillis()) {
+                    validationError = "સ્ક્રીન મેસેજ માટે આવનાર તારીખ અને સમય (ભવિષ્યનો સમય) પસંદ કરો."
+                    return
+                }
             }
             requestNotificationPermissionIfNeeded()
         }
@@ -183,7 +190,8 @@ fun TaskFormSheet(
             completed,
             dueDateKey,
             dueTimeText,
-            reminderEnabled
+            reminderEnabled,
+            repeatDaily
         )
     }
 
@@ -493,6 +501,9 @@ fun TaskFormSheet(
                             checked = reminderEnabled,
                             onCheckedChange = { enabled ->
                                 reminderEnabled = enabled
+                                if (!enabled) {
+                                    repeatDaily = false
+                                }
                                 validationError = null
                                 if (enabled) {
                                     requestNotificationPermissionIfNeeded()
@@ -500,6 +511,84 @@ fun TaskFormSheet(
                             },
                             modifier = Modifier.testTag("task_reminder_switch")
                         )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+
+                    // Daily Repeat Reminder Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Repeat,
+                                contentDescription = null,
+                                tint = if (repeatDaily) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Column {
+                                Text(
+                                    text = "દરરોજ રિમાઇન્ડર (Daily)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (repeatDaily) {
+                                        "દરરોજ ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)} વાગ્યે આપમેળે રિમાઇન્ડર આવશે"
+                                    } else {
+                                        "ચાલુ કરશો તો આ ટાસ્કનું રિમાઇન્ડર દરરોજ આ જ સમયે આવશે"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = repeatDaily,
+                            onCheckedChange = { enabled ->
+                                repeatDaily = enabled
+                                if (enabled && !reminderEnabled) {
+                                    reminderEnabled = true
+                                    requestNotificationPermissionIfNeeded()
+                                }
+                                validationError = null
+                            },
+                            modifier = Modifier.testTag("task_repeat_daily_switch")
+                        )
+                    }
+
+                    if (repeatDaily && reminderEnabled && !completed) {
+                        val selectedMillis = FinanceDateUtils.combineDateAndTimeMillis(
+                            dueDateKey,
+                            dueTimeText
+                        )
+                        if (selectedMillis <= System.currentTimeMillis()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "આ સમય આજે વીતી ગયો છે — આવતીકાલે ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)} થી દરરોજ રિમાઇન્ડર આવશે.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
                     }
 
                     AnimatedVisibility(visible = reminderEnabled) {
@@ -523,9 +612,14 @@ fun TaskFormSheet(
                                     requestNotificationPermissionIfNeeded {
                                         val previewTitle = title.trim().ifBlank { "ટાસ્ક રિમાઇન્ડર ટેસ્ટ" }
                                         val previewBody = description.trim().ifBlank {
-                                            "સમય: ${FinanceDateUtils.formatDisplayDate(dueDateKey)} • ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)}"
+                                            if (repeatDaily) {
+                                                "દરરોજ • ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)}"
+                                            } else {
+                                                "સમય: ${FinanceDateUtils.formatDisplayDate(dueDateKey)} • ${FinanceDateUtils.formatDisplayTime12h(dueTimeText)}"
+                                            }
                                         }
-                                        onTestNotification("ટાસ્ક: $previewTitle", previewBody)
+                                        val titlePrefix = if (repeatDaily) "ટાસ્ક (દરરોજ)" else "ટાસ્ક"
+                                        onTestNotification("$titlePrefix: $previewTitle", previewBody)
                                     }
                                 },
                                 modifier = Modifier.testTag("task_test_notification_btn")

@@ -258,6 +258,7 @@ service cloud.firestore {
                data.dueTimeText is string && data.dueTimeText.size() == 5 &&
                data.dueAtMillis is int && data.dueAtMillis > 0 &&
                data.reminderEnabled is bool &&
+               (!('repeatDaily' in data) || data.repeatDaily is bool) &&
                data.updatedMillis is int && data.updatedMillis > 0;
       }
 
@@ -269,7 +270,7 @@ service cloud.firestore {
                        request.resource.data.keys().hasOnly([
                          'userId', 'title', 'description', 'priority', 'completed',
                          'dueDateKey', 'dueTimeText', 'dueAtMillis', 'reminderEnabled',
-                         'updatedMillis', 'createdAt', 'updatedAt'
+                         'repeatDaily', 'updatedMillis', 'createdAt', 'updatedAt'
                        ]) &&
                        request.resource.data.createdAt is timestamp && request.resource.data.createdAt <= request.time &&
                        request.resource.data.updatedAt is timestamp && request.resource.data.updatedAt <= request.time &&
@@ -284,7 +285,7 @@ service cloud.firestore {
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                          'title', 'description', 'priority', 'completed',
                          'dueDateKey', 'dueTimeText', 'dueAtMillis', 'reminderEnabled',
-                         'updatedMillis', 'updatedAt'
+                         'repeatDaily', 'updatedMillis', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && taskId.size() <= 128;

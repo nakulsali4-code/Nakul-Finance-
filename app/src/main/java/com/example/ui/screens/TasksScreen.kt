@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TaskAlt
@@ -97,10 +98,10 @@ fun TasksScreen(
     val filteredTasks = remember(tasks, filterOption, searchQuery, todayKey, nowMillis) {
         val q = searchQuery.trim().lowercase()
         tasks.filter { task ->
-            val isOverdue = !task.completed && task.dueAtMillis in 1 until nowMillis
+            val isOverdue = !task.completed && !task.repeatDaily && task.dueAtMillis in 1 until nowMillis
             val matchesFilter = when (filterOption) {
                 TasksFilterOption.ALL -> true
-                TasksFilterOption.TODAY -> task.dueDateKey == todayKey
+                TasksFilterOption.TODAY -> task.dueDateKey == todayKey || task.repeatDaily
                 TasksFilterOption.PENDING -> !task.completed
                 TasksFilterOption.OVERDUE -> isOverdue
                 TasksFilterOption.COMPLETED -> task.completed
@@ -114,10 +115,10 @@ fun TasksScreen(
 
     val pendingCount = remember(tasks) { tasks.count { !it.completed } }
     val todayPendingCount = remember(tasks, todayKey) {
-        tasks.count { !it.completed && it.dueDateKey == todayKey }
+        tasks.count { !it.completed && (it.dueDateKey == todayKey || it.repeatDaily) }
     }
     val overdueCount = remember(tasks, nowMillis) {
-        tasks.count { !it.completed && it.dueAtMillis in 1 until nowMillis }
+        tasks.count { !it.completed && !it.repeatDaily && it.dueAtMillis in 1 until nowMillis }
     }
 
     Box(
@@ -383,8 +384,8 @@ private fun TaskItemCard(
     onDelete: () -> Unit
 ) {
     val financeColors = LocalFinanceColors.current
-    val isOverdue = !task.completed && task.dueAtMillis in 1 until nowMillis
-    val isToday = task.dueDateKey == todayKey
+    val isOverdue = !task.completed && !task.repeatDaily && task.dueAtMillis in 1 until nowMillis
+    val isToday = task.dueDateKey == todayKey || task.repeatDaily
 
     val priorityContainer = when (task.parsedPriority) {
         TaskPriority.HIGH -> financeColors.expenseContainer
@@ -488,9 +489,11 @@ private fun TaskItemCard(
                     color = when {
                         task.completed -> MaterialTheme.colorScheme.surfaceVariant
                         isOverdue -> financeColors.expenseContainer
+                        task.repeatDaily -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                         isToday -> financeColors.debtAmberContainer
                         else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                    }
+                    },
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -500,29 +503,38 @@ private fun TaskItemCard(
                         val badgeTint = when {
                             task.completed -> MaterialTheme.colorScheme.onSurfaceVariant
                             isOverdue -> financeColors.expense
+                            task.repeatDaily -> MaterialTheme.colorScheme.primary
                             isToday -> financeColors.debtAmber
                             else -> MaterialTheme.colorScheme.primary
                         }
                         Icon(
                             imageVector = when {
                                 !task.reminderEnabled -> Icons.Filled.NotificationsOff
+                                task.repeatDaily -> Icons.Filled.Repeat
                                 isOverdue -> Icons.Filled.Schedule
                                 else -> Icons.Filled.NotificationsActive
                             },
-                            contentDescription = null,
+                            contentDescription = if (task.repeatDaily) "દરરોજ" else null,
                             tint = badgeTint,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = buildString {
-                                if (isToday) append("આજે • ")
-                                else append("${FinanceDateUtils.formatDisplayDate(task.dueDateKey)} • ")
+                                if (task.repeatDaily) {
+                                    append("દરરોજ • ")
+                                } else if (isToday) {
+                                    append("આજે • ")
+                                } else {
+                                    append("${FinanceDateUtils.formatDisplayDate(task.dueDateKey)} • ")
+                                }
                                 append(FinanceDateUtils.formatDisplayTime12h(task.dueTimeText))
                                 if (isOverdue) append(" (સમય વીતી ગયો)")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = badgeTint
+                            color = badgeTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

@@ -660,7 +660,14 @@ class GoogleSheetsSyncManager(
             .put("dueDate", task.dueDateKey)
             .put("dueTime", task.dueTimeText)
             .put("priority", task.parsedPriority.gujaratiLabel)
-            .put("reminder", if (task.reminderEnabled) "ચાલુ" else "બંધ")
+            .put(
+                "reminder",
+                when {
+                    !task.reminderEnabled -> "બંધ"
+                    task.repeatDaily -> "ચાલુ (દરરોજ)"
+                    else -> "ચાલુ"
+                }
+            )
             .put("status", if (task.completed) "પૂર્ણ" else "બાકી")
 
     companion object {

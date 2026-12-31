@@ -408,6 +408,10 @@
           "type": "boolean",
           "description": "Whether a screen notification reminder is enabled."
         },
+        "repeatDaily": {
+          "type": "boolean",
+          "description": "Optional flag indicating the task reminder repeats daily at dueTimeText."
+        },
         "updatedMillis": {
           "type": "integer",
           "description": "Client update timestamp in millis for ordering."

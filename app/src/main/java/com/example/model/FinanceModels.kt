@@ -199,6 +199,7 @@ data class TaskEntry(
     val dueTimeText: String = "",
     val dueAtMillis: Long = 0L,
     val reminderEnabled: Boolean = true,
+    val repeatDaily: Boolean = false,
     val updatedMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
