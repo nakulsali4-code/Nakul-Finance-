@@ -12,12 +12,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
-import com.example.util.CustomIconHelper
 import com.example.util.DailyThought
 import com.example.util.SuvicharStore
 import com.example.widget.SuvicharWidgetProvider
@@ -138,6 +140,12 @@ object SuvicharScheduler {
         SuvicharWidgetProvider.updateAllWidgets(appContext)
     }
 
+    private fun collapsedQuoteSizeDp(length: Int): Float = when {
+        length <= 42 -> 13.0f
+        length <= 62 -> 11.8f
+        else -> 10.6f
+    }
+
     fun buildNotification(
         context: Context,
         thought: DailyThought,
@@ -155,7 +163,38 @@ object SuvicharScheduler {
             quotedText
         }
 
-        val appIconBitmap = CustomIconHelper.loadNotificationIconBitmap(appContext)
+        val collapsedText = if (thought.author.isNotBlank()) {
+            "$quotedText — ${thought.author}"
+        } else {
+            quotedText
+        }
+
+        val collapsedViews = RemoteViews(
+            appContext.packageName,
+            R.layout.notification_suvichar_collapsed
+        ).apply {
+            setTextViewText(R.id.notif_suvichar_title, titleText)
+            setTextViewText(R.id.notif_suvichar_text, collapsedText)
+            setTextViewTextSize(
+                R.id.notif_suvichar_text,
+                TypedValue.COMPLEX_UNIT_DIP,
+                collapsedQuoteSizeDp(collapsedText.length)
+            )
+        }
+
+        val expandedViews = RemoteViews(
+            appContext.packageName,
+            R.layout.notification_suvichar_expanded
+        ).apply {
+            setTextViewText(R.id.notif_suvichar_big_title, titleText)
+            setTextViewText(R.id.notif_suvichar_big_text, quotedText)
+            if (thought.author.isNotBlank()) {
+                setTextViewText(R.id.notif_suvichar_big_author, "— ${thought.author}")
+                setViewVisibility(R.id.notif_suvichar_big_author, View.VISIBLE)
+            } else {
+                setViewVisibility(R.id.notif_suvichar_big_author, View.GONE)
+            }
+        }
 
         val openIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -167,17 +206,16 @@ object SuvicharScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Use native BigTextStyle on a silent IMPORTANCE_HIGH public channel so Android & ColorOS
-        // auto-expand the full untruncated Gujarati Suvichar on the lock screen without tapping.
-        val builder = NotificationCompat.Builder(appContext, CHANNEL_ID)
+        // Use custom full-width RemoteViews (without large icon or BigTextStyle override)
+        // so Xiaomi MIUI / HyperOS lock screen displays the complete Gujarati quote
+        // immediately in collapsed state without requiring the user to tap expand.
+        return NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_suvichar_notif)
             .setContentTitle(titleText)
             .setContentText(fullText)
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .setBigContentTitle(titleText)
-                    .bigText(fullText)
-            )
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
+            .setCustomHeadsUpContentView(expandedViews)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -185,11 +223,7 @@ object SuvicharScheduler {
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(silentUpdate)
             .setContentIntent(contentIntent)
-
-        if (appIconBitmap != null) {
-            builder.setLargeIcon(appIconBitmap)
-        }
-        return builder.build()
+            .build()
     }
 
     fun postNotification(
